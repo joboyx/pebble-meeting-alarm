@@ -50,7 +50,7 @@ All times are integer unix seconds (UTC), sent as int32.
 
 ## Watch rules
 
-- Store the settings message at once. `ENABLED: 0` turns alarms off: cancel every wakeup of the app (alarms, snooze, refresh), store an empty plan, set the glance to "Alarms off", and end the sync. The main screen then shows "Meeting alarms are off. Turn them on in the Pebble app." No wakeup is left, so nothing syncs until the user opens the app.
+- Store the settings message at once. `ENABLED: 0` turns alarms off: cancel every wakeup of the app (alarms, snooze, refresh), store an empty plan, set the glance to "Alarms off", and end the sync. The main screen then shows "Alarms are off" and "Turn them on in the Pebble app settings". No wakeup is left, so nothing syncs until the user opens the app.
 - Buffer the alarm messages by `ALARM_INDEX`. On `SYNC_DONE`, commit only when indexes `0`‥`ALARM_COUNT − 1` all arrived; otherwise keep the old plan.
 - Commit = cancel the app's old wakeups, schedule the pending snooze again (a snooze whose time passed is dropped), schedule each `ALARM_TIME`, then schedule the refresh, moved forward until it is at least 60 s from the snooze, and persist the plan.
 - A refresh wakeup is used up when it fires. Before it syncs, a refresh launch schedules a fallback refresh at now + 20 min, moved forward until it is at least 60 s from every stored alarm time, meeting start and the snooze, and stores it as the plan's refresh time. A failed sync keeps it; a commit replaces it.
@@ -64,7 +64,7 @@ All times are integer unix seconds (UTC), sent as int32.
 The settings page cannot make the watch vibrate while it is open, so the watch has its own picker: a long press of Down on the main screen (also on the off screen) opens the Vibrations screen.
 
 - Select plays one round of the selected pattern at once (the steps of `src/c/pattern.c`, no repeat and no pause), and stops a preview that still plays. Back stops it too.
-- A long press of Select sends `{PATTERN_PICK: <id>}`. The phone's settings are the source of truth (every sync sends them again), so the watch stores the pattern only when the phone ACKs the message. Then the row shows "In use" and the screen shows "Using <name>". When the message cannot be sent or gets no ACK, the screen shows "Not saved: phone not connected" and the stored pattern stays.
+- A long press of Select sends `{PATTERN_PICK: <id>}`. The phone's settings are the source of truth (every sync sends them again), so the watch stores the pattern only when the phone ACKs the message. Then a check marks the row and the screen shows "Using <name>". When the message cannot be sent or gets no ACK, the screen shows "Not saved: phone not connected" and the stored pattern stays.
 - The phone saves the id as `pattern` in the saved settings, as a page save does, and starts no sync. It rejects an id that is not a `PATTERN` id.
 
 ## Alarm and snooze
