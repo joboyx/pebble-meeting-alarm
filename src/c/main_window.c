@@ -212,7 +212,7 @@ static void prv_message_update(Layer *layer, GContext *ctx) {
                      GRect(4, 118, w - 8, 30), GTextOverflowModeTrailingEllipsis,
                      GTextAlignmentCenter, NULL);
   graphics_context_set_text_color(ctx, THEME_TEXT_DIM);
-  graphics_draw_text(ctx, help, fonts_get_system_font(FONT_KEY_GOTHIC_18), GRect(26, 146, w - 52, 44),
+  graphics_draw_text(ctx, help, fonts_get_system_font(FONT_KEY_GOTHIC_18), GRect(26, 146, w - 52, 60),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
 }
 
