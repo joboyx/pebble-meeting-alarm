@@ -62,19 +62,14 @@ static bool prv_snooze_offered(void) {
          plan_snooze_offered(s_snooze_time, time(NULL));
 }
 
+// The screen fill: house dark, except the navy snooze confirmation.
 static GColor prv_fill(UiLook look) {
-  switch (look) {
-    case UI_LOOK_SOON: return THEME_ALARM_SOON;
-    case UI_LOOK_NOW: return THEME_ALARM_NOW;
-    case UI_LOOK_SNOOZED: return THEME_SURFACE;
-    case UI_LOOK_MISSED: return THEME_LINE;
-    case UI_LOOK_DONE: return THEME_BG;
-  }
-  return THEME_BG;
+  return look == UI_LOOK_SNOOZED ? THEME_SURFACE : THEME_BG;
 }
 
-static GColor prv_ink(UiLook look) {
-  return look == UI_LOOK_SOON ? THEME_ON_ACCENT : THEME_TEXT;
+// The accent of a ringing look: blue before the start, pink-red at the start.
+static GColor prv_accent(UiLook look) {
+  return look == UI_LOOK_NOW ? THEME_ALARM_NOW : THEME_ACCENT;
 }
 
 // Recolours the opaque entries of a palette icon, so the icon colour comes from the theme.
@@ -109,7 +104,7 @@ static void prv_apply_look(void) {
   const int16_t width = bounds.size.w - (ringing ? ACTION_BAR_WIDTH : 0);
   layer_set_frame(status_bar_layer_get_layer(s_status_bar),
                   GRect(0, 0, width, STATUS_BAR_LAYER_HEIGHT));
-  status_bar_layer_set_colors(s_status_bar, prv_fill(look), prv_ink(look));
+  status_bar_layer_set_colors(s_status_bar, prv_fill(look), THEME_TEXT);
   layer_set_hidden(action_bar_layer_get_layer(s_action_bar), !ringing);
   if (ringing && prv_snooze_offered()) {
     action_bar_layer_set_icon(s_action_bar, BUTTON_ID_UP, s_icon_snooze);
@@ -150,48 +145,49 @@ static int16_t prv_text(GContext *ctx, const char *text, const char *font_key, G
 
 // Ringing: pulsing rings round the bell, the start time, the time to start and the title.
 static void prv_draw_ringing(GContext *ctx, UiLook look, int16_t w, int16_t h) {
-  const GColor fill = prv_fill(look);
-  const GColor ink = prv_ink(look);
-  const GColor halo = look == UI_LOOK_SOON ? THEME_TEXT : THEME_BG;
+  const GColor accent = prv_accent(look);
   const int16_t cx = w / 2;
   // A triangle wave 0..5..0 over one breath.
   const int16_t breath = s_pulse_frame <= PULSE_FRAMES / 2 ? s_pulse_frame
                                                           : PULSE_FRAMES - s_pulse_frame;
+  // Two accent rings breathe round a white bell on a SURFACE disc.
   graphics_context_set_antialiased(ctx, true);
-  graphics_context_set_stroke_color(ctx, halo);
+  graphics_context_set_stroke_color(ctx, accent);
   graphics_context_set_stroke_width(ctx, 2);
   graphics_draw_circle(ctx, GPoint(cx, BELL_Y), 34 + breath * 3 / 5);
-  graphics_context_set_stroke_color(ctx, ink);
   graphics_context_set_stroke_width(ctx, 3);
   graphics_draw_circle(ctx, GPoint(cx, BELL_Y), 29 + breath * 2 / 5);
   graphics_context_set_stroke_width(ctx, 1);
-  graphics_context_set_fill_color(ctx, ink);
+  graphics_context_set_fill_color(ctx, THEME_SURFACE);
   graphics_fill_circle(ctx, GPoint(cx, BELL_Y), DISC_R);
-  draw_bell(ctx, GPoint(cx, BELL_Y + 1), 28, fill);
+  draw_bell(ctx, GPoint(cx, BELL_Y + 1), 28, THEME_TEXT);
 
   draw_clock_hero(ctx, s_alarm.meeting_start, cx, 90,
-                  fonts_get_system_font(FONT_KEY_LECO_38_BOLD_NUMBERS), ink);
+                  fonts_get_system_font(FONT_KEY_LECO_38_BOLD_NUMBERS), THEME_TEXT);
 
   char when[UI_TEXT_SIZE];
   const char *when_font = FONT_KEY_GOTHIC_18_BOLD;
+  GColor when_color = accent;
   if (s_snooze_refused) {
     snprintf(when, sizeof(when), "Can't snooze: another alarm is due");
     when_font = FONT_KEY_GOTHIC_14_BOLD;
+    when_color = THEME_WARN;
   } else {
     ui_starts_text(s_alarm.meeting_start - time(NULL), when, sizeof(when));
   }
   int16_t y = 132;
-  y += prv_text(ctx, when, when_font, GRect(MARGIN, y, w - 2 * MARGIN, 36), ink);
+  y += prv_text(ctx, when, when_font, GRect(MARGIN, y, w - 2 * MARGIN, 36), when_color);
 
   const int16_t title_h = prv_text(ctx, s_alarm.title, FONT_KEY_GOTHIC_28_BOLD,
-                                   GRect(MARGIN, y, w - 2 * MARGIN, s_test ? 32 : h - y), ink);
+                                   GRect(MARGIN, y, w - 2 * MARGIN, s_test ? 32 : h - y),
+                                   THEME_TEXT);
   if (s_test) {
-    // Gothic 18, not 14: white on ALARM_NOW is readable only as larger text.
     char limit[16];
     prv_duration_text(s_settings.ring_s, limit, sizeof(limit));
     char line[TEXT_SIZE];
     snprintf(line, sizeof(line), "%s · up to %s", pattern_get(s_settings.pattern)->name, limit);
-    prv_text(ctx, line, FONT_KEY_GOTHIC_18, GRect(MARGIN, y + title_h, w - 2 * MARGIN, 22), ink);
+    prv_text(ctx, line, FONT_KEY_GOTHIC_18, GRect(MARGIN, y + title_h, w - 2 * MARGIN, 22),
+             THEME_TEXT_DIM);
   }
 }
 
@@ -218,11 +214,11 @@ static void prv_draw_snoozed(GContext *ctx, int16_t w) {
 // Missed: a slashed bell, "Missed", the title, when it started, and the close hint.
 static void prv_draw_missed(GContext *ctx, int16_t w, int16_t h) {
   const int16_t cx = w / 2;
-  graphics_context_set_fill_color(ctx, THEME_BG);
+  graphics_context_set_fill_color(ctx, THEME_SURFACE);
   graphics_fill_circle(ctx, GPoint(cx, BADGE_Y), BADGE_R);
   draw_bell(ctx, GPoint(cx, BADGE_Y + 1), 30, THEME_TEXT_DIM);
-  draw_slash(ctx, GPoint(cx, BADGE_Y), 32, THEME_TEXT, THEME_BG);
-  prv_text(ctx, "Missed", FONT_KEY_GOTHIC_24_BOLD, GRect(0, 96, w, 30), THEME_TEXT);
+  draw_slash(ctx, GPoint(cx, BADGE_Y), 32, THEME_TEXT, THEME_SURFACE);
+  prv_text(ctx, "Missed", FONT_KEY_GOTHIC_24_BOLD, GRect(0, 96, w, 30), THEME_WARN);
   int16_t y = 122;
   y += prv_text(ctx, s_alarm.title, FONT_KEY_GOTHIC_28_BOLD, GRect(MARGIN, y, w - 2 * MARGIN, 60),
                 THEME_TEXT);
@@ -230,10 +226,11 @@ static void prv_draw_missed(GContext *ctx, int16_t w, int16_t h) {
   format_clock(s_alarm.meeting_start, clock, sizeof(clock));
   char started[UI_TEXT_SIZE];
   snprintf(started, sizeof(started), "started %s", clock);
-  prv_text(ctx, started, FONT_KEY_GOTHIC_18, GRect(0, y, w, 22), THEME_TEXT);
-  graphics_context_set_fill_color(ctx, THEME_TEXT_DIM);
+  prv_text(ctx, started, FONT_KEY_GOTHIC_18, GRect(0, y, w, 22), THEME_TEXT_DIM);
+  graphics_context_set_fill_color(ctx, THEME_LINE);
   graphics_fill_rect(ctx, GRect(0, h - 22, w, 1), 0, GCornerNone);
-  prv_text(ctx, "Any button: close", FONT_KEY_GOTHIC_14_BOLD, GRect(0, h - 20, w, 18), THEME_TEXT);
+  prv_text(ctx, "Any button: close", FONT_KEY_GOTHIC_14_BOLD, GRect(0, h - 20, w, 18),
+           THEME_TEXT_DIM);
 }
 
 static void prv_draw_done(GContext *ctx, int16_t w) {
@@ -333,7 +330,7 @@ static void prv_window_load(Window *window) {
 
   s_icon_snooze = gbitmap_create_with_resource(RESOURCE_ID_ACTION_SNOOZE);
   s_icon_dismiss = gbitmap_create_with_resource(RESOURCE_ID_ACTION_DISMISS);
-  prv_tint(s_icon_snooze, THEME_SNOOZE);
+  prv_tint(s_icon_snooze, THEME_TEXT);
   prv_tint(s_icon_dismiss, THEME_TEXT);
   s_action_bar = action_bar_layer_create();
   action_bar_layer_set_background_color(s_action_bar, THEME_SURFACE);
