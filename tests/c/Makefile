@@ -9,9 +9,10 @@ OUT := build
 
 .PHONY: test clean
 
-test: $(OUT)/plan_test $(OUT)/pattern_test
+test: $(OUT)/plan_test $(OUT)/pattern_test $(OUT)/ui_test
 	./$(OUT)/plan_test
 	./$(OUT)/pattern_test
+	./$(OUT)/ui_test
 
 $(OUT)/plan_test: plan_test.c $(SRC)/plan.c $(SRC)/plan.h
 	@mkdir -p $(OUT)
@@ -20,6 +21,10 @@ $(OUT)/plan_test: plan_test.c $(SRC)/plan.c $(SRC)/plan.h
 $(OUT)/pattern_test: pattern_test.c $(SRC)/pattern.c $(SRC)/pattern.h
 	@mkdir -p $(OUT)
 	$(CC) $(CFLAGS) -I$(SRC) -o $@ pattern_test.c $(SRC)/pattern.c
+
+$(OUT)/ui_test: ui_test.c $(SRC)/ui_logic.c $(SRC)/ui_logic.h $(SRC)/pattern.c $(SRC)/pattern.h
+	@mkdir -p $(OUT)
+	$(CC) $(CFLAGS) -I$(SRC) -o $@ ui_test.c $(SRC)/ui_logic.c $(SRC)/pattern.c
 
 clean:
 	rm -rf $(OUT)
