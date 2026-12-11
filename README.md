@@ -32,7 +32,7 @@ The screenshots come from the emulator. The meetings in them are the SDK's sampl
 
 You need a Pebble Time 2 and the Pebble app on the phone, with the **Calendar** plugin on and the calendars you want ticked.
 
-- **Pebble App Store:** coming soon.
+- **Pebble App Store:** <https://apps.repebble.com/f74688c58490416e8a3b8630>. Open the link on your phone and install from the Pebble app.
 - **GitHub Releases:** on the phone, download `meeting-alarm.pbw` from the [latest release](https://github.com/joboyx/pebble-meeting-alarm/releases/latest) and open it with the Pebble app.
 
 Open Meeting Alarm on the watch once and allow calendar access when the phone asks. The watch then shows the planned alarms by day, with the start time, a countdown within 24 h and when the alarm rings, and the last sync.
