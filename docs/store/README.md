@@ -49,7 +49,7 @@ Do these steps once, in this order.
 1. Sign in at <https://developer.repebble.com/dashboard> with GitHub.
 2. Upload the first release by hand in the dashboard as **Unlisted**: the `meeting-alarm.pbw` of the latest GitHub Release, `description.txt`, the two icons, the banner, the five screenshots, category Tools & Utilities, developer name `joboyx` and the source URL `https://github.com/joboyx/pebble-meeting-alarm`. Do not use `pebble publish` for this first upload: it creates the app visible and published.
 3. Install the Unlisted release from the store on a watch and check it. Then, in the dashboard, change the listing from Unlisted to Listed. CI uploads never change the listing.
-4. In the dashboard, register a trusted publisher for the app: repository `joboyx/pebble-meeting-alarm`, workflow file `ci.yml`, branch `main`. The run starts in `ci.yml`, and `ci.yml` calls `release.yml`, which runs the `publish` job. If the store refuses the token with `ci.yml`, register `release.yml` instead. The store's matching rule for this token is not documented; the first CI upload (step 6) shows whether it works.
+4. In the dashboard, open **Settings → Publish from GitHub Actions** and register two entries for repository `joboyx/pebble-meeting-alarm` on branch `main`: workflow file `ci.yml` and workflow file `release.yml`. The run starts in `ci.yml`, and `ci.yml` calls `release.yml`, which runs the `publish` job. The store does not document which of the two names it matches, so both are registered.
 5. Set the repository variable: **Settings → Secrets and variables → Actions → Variables**, name `PEBBLE_PUBLISH`, value `true`.
 6. Check the first CI upload: after the next merge to `main`, read the `publish` job log and the store page.
 
