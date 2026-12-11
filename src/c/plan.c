@@ -53,9 +53,13 @@ time_t plan_snooze_time(const Alarm *alarm, time_t now) {
   return alarm->meeting_start;
 }
 
+bool plan_snooze_offered(time_t snooze_time, time_t now) {
+  return snooze_time > now + PLAN_WAKEUP_MIN_DELAY_S;
+}
+
 PlanSnooze plan_snooze_check(const Plan *plan, time_t snooze_time, time_t pending_snooze_time,
                              time_t now) {
-  if (snooze_time <= now + PLAN_WAKEUP_MIN_DELAY_S) {
+  if (!plan_snooze_offered(snooze_time, now)) {
     return PLAN_SNOOZE_NONE;
   }
   // The app keeps one snoozed alarm: a second snooze would overwrite it.

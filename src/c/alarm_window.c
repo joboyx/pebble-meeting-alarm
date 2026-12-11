@@ -56,6 +56,12 @@ static bool prv_ringing(UiLook look) {
   return look == UI_LOOK_SOON || look == UI_LOOK_NOW;
 }
 
+// Up snoozes only while this holds; else it dismisses like the other buttons.
+static bool prv_snooze_offered(void) {
+  return s_state == UI_ALARM_RINGING && !s_snooze_refused &&
+         plan_snooze_offered(s_snooze_time, time(NULL));
+}
+
 static GColor prv_fill(UiLook look) {
   switch (look) {
     case UI_LOOK_SOON: return THEME_ALARM_SOON;
@@ -105,7 +111,7 @@ static void prv_apply_look(void) {
                   GRect(0, 0, width, STATUS_BAR_LAYER_HEIGHT));
   status_bar_layer_set_colors(s_status_bar, prv_fill(look), prv_ink(look));
   layer_set_hidden(action_bar_layer_get_layer(s_action_bar), !ringing);
-  if (ringing && s_snooze_time && !s_snooze_refused) {
+  if (ringing && prv_snooze_offered()) {
     action_bar_layer_set_icon(s_action_bar, BUTTON_ID_UP, s_icon_snooze);
   } else {
     action_bar_layer_clear_icon(s_action_bar, BUTTON_ID_UP);
@@ -295,7 +301,7 @@ static void prv_click(ClickRecognizerRef recognizer, void *context) {
 }
 
 static void prv_up_click(ClickRecognizerRef recognizer, void *context) {
-  if (s_state != UI_ALARM_RINGING || !s_snooze_time || s_snooze_refused) {
+  if (!prv_snooze_offered()) {
     prv_on_input();
     return;
   }
