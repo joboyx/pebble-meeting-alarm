@@ -80,7 +80,7 @@ A merge to `main` is a release. Nobody tags or publishes by hand.
 
 1. CI runs `npm run check` on the merge.
 2. When the check passes and the commit is still the tip of `main`, `.github/workflows/release.yml` runs `scripts/tag-release.sh`. The script picks the version in `package.json` when its tag does not exist yet, else the next free minor version (`vX.Y.0`). The watch keeps only `MAJOR.MINOR` of a version, so every release raises the minor version. The script commits `chore(release): vX.Y.0` and tags `vX.Y.0`.
-3. The workflow builds and checks the `.pbw`, pushes `main` and the tag, and publishes a GitHub Release with `meeting-alarm.pbw`.
+3. The workflow builds and checks the `.pbw`, pushes `main` and the tag, and publishes a GitHub Release with `meeting-alarm.pbw`. A ruleset on `main` requires a pull request and the `checks` status; only the release deploy key (secret `RELEASE_DEPLOY_KEY` of the environment `release`, which allows only `main`) can push the release commit past it.
 4. When the maintainer turned store publishing on, the workflow also uploads the release to the Pebble App Store ([docs/store/README.md](docs/store/README.md)).
 
 For a major version, set `version` to `X.0.0` in `package.json` in the pull request. The merge releases that version.

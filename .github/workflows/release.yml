@@ -6,20 +6,26 @@
 # a push, tag or dispatch trigger here: it would release a commit before its
 # checks pass.
 #
-# Why a called workflow and no tag-trigger workflow: this job pushes with
-# GITHUB_TOKEN, and a push or a tag made with GITHUB_TOKEN starts no other
-# workflow. So the chore(release) commit on main does not start ci.yml again
-# (no release loop).
-#
 # Order: tag-release.sh makes the commit and the tag only in this checkout.
 # The build and the .pbw check run next. The push of main and the tag comes
 # only after the check passed, so a failed build leaves no tag and no commit
 # on GitHub. The push is atomic: when main moved after the release gate, the
 # push is refused and nothing lands.
 #
-# main has no branch protection or ruleset that blocks this push, so a
-# GITHUB_TOKEN push to main works. A ruleset on main needs a deploy key as
-# its bypass actor and a push with that key instead.
+# Push credential: a ruleset on main requires a pull request and the `checks`
+# status, also for this push. In a repository owned by a personal account,
+# GITHUB_TOKEN cannot bypass a ruleset (the push fails with GH013), so the
+# bypass actor is a deploy key with write access. Its private key is the
+# secret RELEASE_DEPLOY_KEY of the environment `release`, whose deployment
+# branch policy allows only main, so a pull request workflow cannot read it.
+# The `release` job of ci.yml passes it here with `secrets: inherit`. When
+# the secret is not set, checkout falls back to GITHUB_TOKEN, and the ruleset
+# refuses the push: no commit and no tag land.
+#
+# A deploy key push starts workflows. The chore(release) commit on main
+# starts ci.yml, which runs the checks on it and then skips the release:
+# tag-release.sh skips a chore(release) commit (no release loop). No
+# workflow has a tag trigger, so the tag push starts nothing.
 #
 # Store: the `publish` job uploads the new release to the Pebble App Store.
 # It is off until the repository variable PEBBLE_PUBLISH is `true`. The
@@ -37,6 +43,8 @@ jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Holds RELEASE_DEPLOY_KEY. Its deployment branch policy allows only main.
+    environment: release
     permissions:
       contents: write
     outputs:
@@ -46,11 +54,12 @@ jobs:
     steps:
       # Full history and tags: tag-release.sh picks the next free version and
       # the release notes read the log since the previous v tag. The persisted
-      # GITHUB_TOKEN credentials make the later git push work.
+      # deploy key makes the later git push of main and the tag work.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           fetch-tags: true
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
