@@ -14,9 +14,9 @@
 </p>
 
 <p align="center">
-  <img src="docs/store/emery_1-main.png" alt="Main screen titled Meeting alarms: Design review at 11:00 AM highlighted, Lunch with Sam at 1:00 PM, and the footer Synced 10:06 AM, next 11:01 AM." width="200">
-  <img src="docs/store/emery_2-alarm.png" alt="Alarm screen: Test alarm, Vibration: Pulse, up to 1 min, Up: snooze to 10:08 AM, Other buttons: dismiss." width="200">
-  <img src="docs/store/emery_3-vibrations.png" alt="Vibrations screen with the hint Select: feel, Hold Select: use, and the patterns Reveille, Pulse (In use) and Jackhammer." width="200">
+  <img src="docs/store/emery_1-main.png" alt="Main screen under the clock and the TODAY header: Design review at 1:00 AM, in 43 min, alarm 12:59, highlighted; Lunch with Sam at 3:00 AM, in 2 h 43; the footer Synced 12:17 AM." width="200">
+  <img src="docs/store/emery_2-alarm.png" alt="Alarm screen in coral: a ringing bell, the start time 12:18 AM, starts in 1 min, Test alarm, Pulse up to 2 min, and an action bar with zz on Up and a cross on Select and Down." width="200">
+  <img src="docs/store/emery_3-vibrations.png" alt="Vibrations screen: Reveille, Pulse (checked, in use), Jackhammer and Heartbeat, each with the length of one round and a bar of its rhythm." width="200">
 </p>
 
 The screenshots come from the emulator. The meetings in them are the SDK's sample data.
@@ -26,7 +26,7 @@ The screenshots come from the emulator. The meetings in them are the SDK's sampl
 - **Alarm before each meeting.** The watch wakes up one minute before a meeting (you can change the lead time) and vibrates until you press a button or the ring time ends.
 - **Snooze to the start.** Up snoozes the alarm to the meeting start. The other buttons dismiss it. A touch does not dismiss it.
 - **Calendar from the Pebble app.** The phone reads your meetings through the Pebble app's Calendar plugin, plans the alarms and sends them to the watch. The watch stores the plan and schedules the wakeups, so alarms ring when the phone is away.
-- **Launcher glance.** The Meeting Alarm entry in the watch launcher shows the next alarm.
+- **Launcher glance.** The Meeting Alarm entry in the watch launcher counts down to the next meeting ("in 25 min · Team standup").
 
 ## Install
 
@@ -35,13 +35,13 @@ You need a Pebble Time 2 and the Pebble app on the phone, with the **Calendar** 
 - **Pebble App Store:** coming soon.
 - **GitHub Releases:** on the phone, download `meeting-alarm.pbw` from the [latest release](https://github.com/joboyx/pebble-meeting-alarm/releases/latest) and open it with the Pebble app.
 
-Open Meeting Alarm on the watch once and allow calendar access when the phone asks. The watch then shows the planned alarms, the last sync and the next one.
+Open Meeting Alarm on the watch once and allow calendar access when the phone asks. The watch then shows the planned alarms by day, with the start time, a countdown within 24 h and when the alarm rings, and the last sync.
 
 ## Use
 
 | On the watch | Effect |
 | ------------ | ------ |
-| Alarm rings, press **Up** | Snooze to the meeting start (when Snooze is on). |
+| Alarm rings, press **Up** (zz) | Snooze to the meeting start (when Snooze is on). A short "Snoozed" screen confirms it. |
 | Alarm rings, press another button | Dismiss. |
 | Main screen, hold **Select** | Ring a test alarm with the current settings. |
 | Main screen, hold **Down** | Open the Vibrations screen. |
@@ -67,7 +67,7 @@ Open them in the Pebble app: Meeting Alarm, then the gear, then **Settings**. Th
 
 ## Vibrations screen
 
-Hold **Down** on the main screen to open it. **Select** plays one round of the selected pattern. Hold **Select** to use that pattern: the phone saves it, and the screen shows "Using <name>". The settings page then opens with the same pattern.
+Hold **Down** on the main screen to open it. Each row shows the length of one round and a bar of its rhythm; a check marks the pattern in use. **Select** plays one round of the selected pattern. Hold **Select** to use that pattern: the phone saves it, and the screen shows "Using <name>". The settings page then opens with the same pattern.
 
 ## Privacy
 

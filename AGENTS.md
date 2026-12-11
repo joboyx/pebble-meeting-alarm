@@ -13,17 +13,21 @@ Meeting Alarm: a Pebble C watchapp plus PebbleKit JS, one platform: `emery` (Peb
 | `src/c/plan.c`         | Plan types, wakeup cookies, pure checks (plan complete, alarm for cookie, refresh time moved clear of the other wakeups, snooze time and snooze check) |
 | `src/c/pattern.c`      | Vibration pattern tables in PATTERN id order, one round of a pattern (pure); `scripts/build-settings-page.js` reads the tables for the page |
 | `src/c/ringer.c`       | Repeating vibration in the chosen pattern, pause between repeats, ring length limit, optional backlight; one-round preview |
-| `src/c/alarm_window.c` | Alarm screen (title, start time; Up snoozes to the meeting start, the other buttons dismiss; touch does not) |
-| `src/c/main_window.c`  | Upcoming alarms list, sync status footer with the next sync, off screen, Select long press = test alarm, Down long press = Vibrations screen |
-| `src/c/vibration_window.c` | Vibrations screen: the patterns, the one in use marked; Select plays one round, Select long press sends PATTERN_PICK |
-| `src/c/glance.c`, `format.c` | Launcher glance slices (next alarm, "No meetings", "Alarms off"); 12/24 h time text |
+| `src/c/alarm_window.c` | Alarm screen: hero start time, pulsing bell, action bar (Up = zz snoozes to the meeting start, Select and Down = ✕ dismiss; touch does not); ringing before and at the start, snoozed confirmation, missed screen |
+| `src/c/main_window.c`  | Upcoming alarms by day (status bar clock, LECO start time, countdown pill, alarm line), sync footer with a moving bar while syncing, empty and off screens, Select long press = test alarm, Down long press = Vibrations screen |
+| `src/c/vibration_window.c` | Vibrations screen: the patterns with round length and rhythm bar, a check on the one in use; Select plays one round, Select long press sends PATTERN_PICK |
+| `src/c/glance.c`, `format.c` | Launcher glance slices (countdown to each meeting, "No meetings", "Alarms off"); 12/24 h time text |
+| `src/c/theme.h`        | Every screen colour by name: change the palette here only |
+| `src/c/ui_logic.c`     | Pure screen rules: countdown and alarm-line text, day sections, glance template, rhythm-bar blocks, alarm look |
+| `src/c/draw.c`         | Drawn icons (bell, slash, check, calendar) and the LECO hero time |
+| `resources/images/`    | Launcher icon; action bar icons (1-bit palette, recoloured from `theme.h` at run time) |
 | `src/pkjs/index.js`    | Phone glue: Calendar plugin read, AppMessage send, settings page open and save, PATTERN_PICK save |
 | `src/pkjs/plan.js`     | Pure alarm planner, settings defaults, next sync time, dry run and message encoding (no Pebble globals) |
 | `src/pkjs/calendar.js` | Pure Calendar plugin envelope reader                                 |
 | `src/pkjs/settings.js` | Pure settings page round trip: builds the `data:` URL with the page input, parses the page result, applies a pattern picked on the watch |
 | `src/settings/settings.html` | Settings page template (the build inlines `plan.js` and the patterns) |
 | `tests/*.test.js`      | `node --test` unit tests for the pure JS modules and the release workflows |
-| `tests/c/`             | Host-compiled C tests for the pure C checks and the vibration patterns (`make -C tests/c`) |
+| `tests/c/`             | Host-compiled C tests for the pure C checks, the vibration patterns and the screen rules (`make -C tests/c`) |
 | `docs/protocol.md`     | Watch ↔ phone message contract and plan rules: read before changing either side |
 | `scripts/`             | `setup.sh` (bootstrap), `doctor.sh` (read-only readiness check), `build-settings-page.js` (below), `tag-release.sh` (next version and tag; the release workflow runs it) |
 | `scripts/build-settings-page.js` | Writes the gitignored `src/pkjs/settings_page.js` (template + `plan.js` + patterns) during `pebble build` |
