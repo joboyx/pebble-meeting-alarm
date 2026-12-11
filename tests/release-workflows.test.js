@@ -204,29 +204,56 @@ test('the store publish job gets only a read token and an OIDC token', () => {
   assert.deepEqual(jobPermissions(ciJobs.get('release')), ['contents: write', 'id-token: write']);
 });
 
-test('the store publish job uploads the released .pbw of this repo and never creates a store app', () => {
+test('the store publish job uploads the released .pbw of this repo to the one existing store app', () => {
   const publish = releaseJobs.get('publish');
+  const storeUrls = publish.match(/https:\/\/appstore-api\.repebble\.com\S*/g);
 
-  assert.match(publish, /^ {10}ref: v\$\{\{ needs\.release\.outputs\.version \}\}$/m);
-  assert.ok(publish.includes('gh release download "v${VERSION}" --pattern meeting-alarm.pbw'));
-  assert.ok(publish.includes('pebble publish --non-interactive --is-published'));
-  assert.ok(publish.includes('--pbw "$RUNNER_TEMP/store/meeting-alarm.pbw"'));
-  assert.ok(publish.includes('--screenshots docs/store/emery_*.png --replace-screenshots'));
-  // Without --description, pebble publish refuses to create a new store app.
-  assert.ok(!publish.includes('--description'));
+  assert.ok(publish.includes('gh release download "v${VERSION}" -R "$GITHUB_REPOSITORY" --pattern meeting-alarm.pbw'));
+  // The only store call is the release upload of this app: no app create
+  // (POST /api/dashboard/apps) and no pebble-tool preflight (/api/v1/...).
+  assert.deepEqual(storeUrls, [
+    'https://appstore-api.repebble.com"',
+    'https://appstore-api.repebble.com/api/dashboard/apps/f74688c58490416e8a3b8630/releases)'
+  ]);
+  assert.ok(!publish.includes('pebble publish'));
 });
 
-test('docs/store holds the store screenshots that the publish job uploads', () => {
-  // pebble publish reads the platform from the file name up to the first `_`.
-  const shots = fs.readdirSync(path.join(__dirname, '..', 'docs', 'store')).filter((name) => /^emery_.*\.png$/.test(name));
+test('the store publish job sends the bearer token from a GitHub OIDC token for the store audience, masked first', () => {
+  const publish = releaseJobs.get('publish');
+  const mint = publish.indexOf('"$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://appstore-api.repebble.com" | jq -r .value)');
+  const mask = publish.indexOf('echo "::add-mask::${token}"');
+  const use = publish.indexOf('-H "Authorization: Bearer ${token}"');
 
-  assert.deepEqual(shots, [
-    'emery_1-main.png',
-    'emery_2-alarm.png',
-    'emery_3-vibrations.png',
-    'emery_4-glance.png',
-    'emery_5-off.png'
-  ]);
+  assert.ok(mint !== -1 && mask !== -1 && use !== -1, 'mint, mask and use of the store token');
+  assert.ok(mint < mask && mask < use, 'the token is masked before its first use');
+  // No stored store secret: the only secret is the job's own GITHUB_TOKEN.
+  assert.deepEqual(publish.match(/secrets\.\w+/g), ['secrets.GITHUB_TOKEN']);
+});
+
+test('the store publish job sends text fields with --form-string and only the .pbw as a file', () => {
+  const publish = releaseJobs.get('publish');
+
+  assert.ok(publish.includes('--form-string "version=${VERSION}"'));
+  assert.ok(publish.includes('--form-string "releaseNotes=$(cat "$RUNNER_TEMP/store/release-notes.md")"'));
+  assert.ok(publish.includes('--form-string isPublished=true'));
+  // Screenshots, icons and listing text live in the developer dashboard.
+  assert.deepEqual(publish.match(/ -F \S+/g), [' -F "pbwFile=@${RUNNER_TEMP}/store/meeting-alarm.pbw"']);
+  assert.ok(!publish.includes('docs/store/'));
+});
+
+test('the store publish job fails on a non-2xx upload response and shows its status and body', () => {
+  const publish = releaseJobs.get('publish');
+
+  assert.ok(publish.includes("-w '%{http_code}'"));
+  assert.ok(publish.includes('echo "HTTP ${status}"'));
+  assert.ok(publish.includes('cat "$RUNNER_TEMP/store/response.json"'));
+  assert.match(publish, /^\s*\[\[ "\$status" == 2\?\? \]\]$/m);
+});
+
+test('the store publish job, which can mint a store token, runs no checkout and no action', () => {
+  // The store's advice: build in a job without id-token, so no dependency
+  // can mint a store token. The publish job runs only its own shell steps.
+  assert.ok(!/^\s*(- )?uses:/m.test(releaseJobs.get('publish')));
 });
 
 test('ci.yml and release.yml are the only workflows, so no push or tag starts a release', () => {
