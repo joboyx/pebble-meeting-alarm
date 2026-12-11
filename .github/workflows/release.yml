@@ -198,6 +198,5 @@ jobs:
           set -euo pipefail
           pebble publish --non-interactive --is-published \
             --pbw "$RUNNER_TEMP/store/meeting-alarm.pbw" \
-            --source https://github.com/joboyx/pebble-meeting-alarm \
             --release-notes "$(cat "$RUNNER_TEMP/store/release-notes.md")" \
             --screenshots docs/store/emery_*.png --replace-screenshots

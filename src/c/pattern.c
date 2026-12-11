@@ -15,6 +15,7 @@
  * of the built-in Alarms app. Notes and brakes are expanded to on/off
  * segments and adjacent segments of the same state are merged. The score's
  * per-note strength has no app API, so every "on" runs at full strength.
+ * The timings come from the PebbleOS firmware (Apache License 2.0).
  */
 static const uint32_t REVEILLE[] = {
   111, 129, 105, 135, 102, 18, 105, 15, 111, 129, 102, 138, 105, 135, 102, 18, 105, 15, 111, 129,

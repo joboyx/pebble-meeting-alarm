@@ -193,7 +193,6 @@ test('the store publish job uploads the released .pbw of this repo and never cre
   assert.ok(publish.includes('gh release download "v${VERSION}" --pattern meeting-alarm.pbw'));
   assert.ok(publish.includes('pebble publish --non-interactive --is-published'));
   assert.ok(publish.includes('--pbw "$RUNNER_TEMP/store/meeting-alarm.pbw"'));
-  assert.ok(publish.includes('--source https://github.com/joboyx/pebble-meeting-alarm \\'));
   assert.ok(publish.includes('--screenshots docs/store/emery_*.png --replace-screenshots'));
   // Without --description, pebble publish refuses to create a new store app.
   assert.ok(!publish.includes('--description'));
