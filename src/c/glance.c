@@ -1,9 +1,7 @@
 #include "glance.h"
 
 #include "format.h"
-
-// "Next " + time + " " + title fits well under the 150-byte template limit.
-#define SUBTITLE_SIZE (5 + FORMAT_WHEN_SIZE + 1 + PLAN_TITLE_SIZE)
+#include "ui_logic.h"
 
 static void prv_add_slice(AppGlanceReloadSession *session, const char *subtitle, time_t expires) {
   const AppGlanceSlice slice = {
@@ -31,8 +29,8 @@ static void prv_reload(AppGlanceReloadSession *session, size_t limit, void *cont
     }
     char when[FORMAT_WHEN_SIZE];
     format_when(alarm->meeting_start, now, when, sizeof(when));
-    char subtitle[SUBTITLE_SIZE];
-    snprintf(subtitle, sizeof(subtitle), "Next %s %s", when, alarm->title);
+    char subtitle[UI_GLANCE_SIZE];
+    ui_glance_subtitle(alarm->meeting_start, when, alarm->title, subtitle, sizeof(subtitle));
     prv_add_slice(session, subtitle, alarm->meeting_start);
     added++;
   }
