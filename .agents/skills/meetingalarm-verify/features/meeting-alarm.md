@@ -1,6 +1,6 @@
 # Meeting alarm
 
-Before each planned meeting, a wakeup opens the app and rings: the orange alarm screen with the meeting title, "Starts HH:MM" and a button hint. A button dismisses the alarm, and the app closes after its sync. A missed ring shows "Missed? Any button: close". In v1.0.0 the lead is a fixed 1 minute, the ring is Reveille for up to 2 minutes with the backlight on, and the hint reads "Any button: dismiss". Added in v1.1.0: the settings page sets the lead (0, 1, 2, 5 or 10 min), the vibration, the ring limit, the pause and the backlight; calendars switched off and (by default) all-day events never ring; and with Snooze on, Up snoozes ([snooze.md](./snooze.md)) and the hint names it.
+Before each planned meeting, a wakeup opens the app and rings: after v1.2.0 the alarm screen of [alarm-screen.md](./alarm-screen.md) (start time, "starts in <n> min", the title, action bar); up to v1.2.0 an orange screen with the title, "Starts HH:MM" and a button hint. A button dismisses the alarm, and the app closes after its sync. A missed ring shows the "Missed" screen. In v1.0.0 the lead is a fixed 1 minute, the ring is Reveille for up to 2 minutes with the backlight on, and the hint reads "Any button: dismiss". Added in v1.1.0: the settings page sets the lead (0, 1, 2, 5 or 10 min), the vibration, the ring limit, the pause and the backlight; calendars switched off and (by default) all-day events never ring; and with Snooze on, Up snoozes ([snooze.md](./snooze.md)) and the hint names it.
 
 ## Sub-features
 
