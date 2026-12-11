@@ -13,11 +13,11 @@
 #   calls release.yml, which bumps the version, tags, builds and publishes the
 #   .pbw.
 #
-# Minutes: a private repo pays for every job, and each job is rounded up to a
+# Minutes: each job starts a fresh runner, and billed jobs are rounded up to a
 # whole minute. So the checks share one job, and the Pebble SDK comes from the
 # cache (.github/actions/pebble-sdk). Draft pull requests run nothing: mark
 # the pull request ready to run the checks. Every job runs on ubuntu-latest,
-# the cheapest runner for a private repo.
+# the cheapest runner.
 # Guard tests: tests/release-workflows.test.js.
 name: ci
 
