@@ -13,7 +13,7 @@ Meeting Alarm: a Pebble C watchapp plus PebbleKit JS, one platform: `emery` (Peb
 | `src/c/plan.c`         | Plan types, wakeup cookies, pure checks (plan complete, alarm for cookie, refresh time moved clear of the other wakeups, snooze time and snooze check) |
 | `src/c/pattern.c`      | Vibration pattern tables in PATTERN id order, one round of a pattern (pure); `scripts/build-settings-page.js` reads the tables for the page |
 | `src/c/ringer.c`       | Repeating vibration in the chosen pattern, pause between repeats, ring length limit, optional backlight; one-round preview |
-| `src/c/alarm_window.c` | Alarm screen: hero start time, pulsing bell, action bar (Up = zz snoozes to the meeting start, Select and Down = ✕ dismiss; touch does not); ringing before and at the start, snoozed confirmation, missed screen |
+| `src/c/alarm_window.c` | Alarm screen, house dark: hero start time, bell in pulsing rings (blue before the start, pink-red at it), action bar (Up = zz snoozes to the meeting start until 30 s before it, Select and Down = ✕ dismiss; touch does not); ringing before and at the start, snoozed confirmation, missed screen |
 | `src/c/main_window.c`  | Upcoming alarms by day (status bar clock, LECO start time, countdown pill, alarm line), sync footer with a moving bar while syncing, empty and off screens, Select long press = test alarm, Down long press = Vibrations screen |
 | `src/c/vibration_window.c` | Vibrations screen: the patterns with round length and rhythm bar, a check on the one in use; Select plays one round, Select long press sends PATTERN_PICK |
 | `src/c/glance.c`, `format.c` | Launcher glance slices (countdown to each meeting, "No meetings", "Alarms off"); 12/24 h time text |

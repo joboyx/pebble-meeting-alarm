@@ -15,7 +15,7 @@
 
 <p align="center">
   <img src="docs/store/emery_1-main.png" alt="Main screen under the clock and the TODAY header: Design review at 1:00 AM, in 43 min, alarm 12:59, highlighted; Lunch with Sam at 3:00 AM, in 2 h 43; the footer Synced 12:17 AM." width="200">
-  <img src="docs/store/emery_2-alarm.png" alt="Alarm screen in coral: a ringing bell, the start time 12:18 AM, starts in 1 min, Test alarm, Pulse up to 2 min, and an action bar with zz on Up and a cross on Select and Down." width="200">
+  <img src="docs/store/emery_2-alarm.png" alt="Dark alarm screen: a bell in a blue ring, the start time 12:38 AM, starts in 1 min, Test alarm, Pulse up to 1 min, and an action bar with zz on Up and a cross on Select and Down." width="200">
   <img src="docs/store/emery_3-vibrations.png" alt="Vibrations screen: Reveille, Pulse (checked, in use), Jackhammer and Heartbeat, each with the length of one round and a bar of its rhythm." width="200">
 </p>
 
