@@ -13,8 +13,8 @@
 #define THEME_BG GColorBlack
 
 /**
- * Raised surfaces: the footer, the pill of a meeting that is not selected,
- * the snoozed screen.
+ * Raised surfaces: the footer, the action bar, the snoozed screen. On BG it
+ * reads as a soft tint, not an edge.
  */
 #define THEME_SURFACE GColorOxfordBlue
 
@@ -29,17 +29,19 @@
 #define THEME_TEXT_DIM GColorLightGray
 
 /**
- * Separator lines, the base line of a rhythm bar, the off-screen icon disc.
+ * Separator lines, the base line of a rhythm bar, the countdown pill, the
+ * off-screen icon disc, the missed screen.
  */
 #define THEME_LINE GColorDarkGray
 
 /**
- * Selection fill, section headers, icons on the list, the action bar.
+ * Selection fill, section headers, icons on the list, the rhythm bars.
  */
 #define THEME_ACCENT GColorPictonBlue
 
 /**
- * Text and icons drawn on an ACCENT or ALARM fill.
+ * Text and icons drawn on an ACCENT or ALARM_SOON fill (8.6:1 and 6.7:1;
+ * white would be 2.4:1 and 3.1:1).
  */
 #define THEME_ON_ACCENT GColorBlack
 
@@ -64,7 +66,8 @@
 #define THEME_ALARM_NOW GColorFolly
 
 /**
- * Text and icons on the ALARM_NOW fill.
+ * Text and icons on the ALARM_NOW fill: 3.9:1, enough for the large alarm
+ * text; the two alarm fills differ mostly by this ink.
  */
 #define THEME_ON_ALARM_NOW GColorWhite
 
