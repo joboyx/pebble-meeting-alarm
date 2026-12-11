@@ -1,6 +1,8 @@
 # Meeting Alarm verification map
 
-This directory is the maintained list of what to verify in Meeting Alarm: the main screen, the calendar sync, the test alarm, the meeting alarm, the refresh wakeup and the launcher glance. Read this index before you drive the app. Then use the matching feature file as the recipe.
+This directory is the maintained list of what to verify in Meeting Alarm: the main screen, the calendar sync, the test alarm, the meeting alarm, the refresh wakeup and the launcher glance, plus (added in v1.1.0) the settings page in the phone's Pebble app, snooze and the off state. Read this index before you drive the app. Then use the matching feature file as the recipe.
+
+The settings page has an emulator path: `pebble emu-app-config` opens it in a headless browser, and **Save** reaches the watch ([../SKILL.md](../SKILL.md) step 5, "Settings page on the emulator"). So the settings round trip, the off state and the test alarm from the page run on the emulator. The page as the phone's Pebble app opens it, and the real calendars in it, stay `watch only`. The emulator's phone side keeps the settings that earlier runs saved; with none saved, it plans with the defaults.
 
 ## Baseline preconditions
 
@@ -29,10 +31,13 @@ Each feature file starts with an H1 title and one paragraph about the user-visib
 
 ## Features
 
-- [Main screen](./main-screen.md): the list of planned alarms, the empty state, and the sync footer.
+- [Main screen](./main-screen.md): the list of planned alarms, the empty state, and the sync footer with the next sync time.
 - [Calendar sync](./calendar-sync.md): the plan from the phone on each launch, the commit, and the phone-away and error paths.
-- [Test alarm](./test-alarm.md): Select long press rings a test alarm, a button dismisses it, and the 2-minute limit.
-- [Meeting alarm](./meeting-alarm.md): the wakeup 1 minute before a meeting rings, and dismiss closes the app.
+- [Settings page](./settings-page.md): added in v1.1.0. Calendars, lead time, all-day events, vibration, ring limit, pause, backlight, snooze, active hours and sync intervals, the On/Off switch, the live dry run, Save, and Save and test on watch.
+- [Test alarm](./test-alarm.md): Select long press (or Save and test on watch) rings a test alarm with the saved vibration and limit. Up snoozes it to now + 1 minute; the other buttons dismiss it.
+- [Meeting alarm](./meeting-alarm.md): the wakeup the lead time before a meeting rings with the saved alarm settings, and dismiss closes the app.
+- [Snooze](./snooze.md): added in v1.1.0. Up on a meeting or test alarm rings it again at the meeting start, or shows "Can't snooze: another alarm is due" (another snooze pending, or another wakeup within 60 s).
+- [Off state](./off-state.md): added in v1.1.0. With alarms off, nothing rings or syncs, and the app shows "Meeting alarms are off."
 - [Refresh wakeup](./refresh-wakeup.md): the planned refresh and the fallback refresh when a sync fails.
-- [Launcher glance](./launcher-glance.md): the next alarm in the watch launcher.
+- [Launcher glance](./launcher-glance.md): the next alarm in the watch launcher, "No meetings", or "Alarms off".
 - [Multi-surface journeys](./multi-surface-journeys.md): install, sync, list, test alarm and exit in one path. A full sweep ends here.

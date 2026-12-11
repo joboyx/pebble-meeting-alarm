@@ -8,20 +8,24 @@ Meeting Alarm: a Pebble C watchapp plus PebbleKit JS, one platform: `emery` (Peb
 | ---------------------- | -------------------------------------------------------------------- |
 | `package.json`         | Pebble manifest (`pebble` section): UUID, `messageKeys`, `Calendar` permission; npm scripts |
 | `src/c/main.c`         | Watch entry: launch reason → screen, exit rules after a wakeup launch |
-| `src/c/sync.c`         | AppMessage: REQUEST_SYNC with retries, plan buffer, commit (wakeups, storage, glance) |
-| `src/c/store.c`        | Persistent storage of the committed plan, last sync time, last error |
-| `src/c/plan.c`         | Plan types, wakeup cookies, pure checks (plan complete, alarm for cookie, fallback refresh time) |
-| `src/c/ringer.c`       | Repeating Reveille-timed vibration with backlight, 2-minute limit    |
-| `src/c/alarm_window.c` | Alarm screen (title, start time, any button dismisses; touch does not) |
-| `src/c/main_window.c`  | Upcoming alarms list, sync status footer, Select long press = test alarm |
-| `src/c/glance.c`, `format.c` | Launcher glance slices; 12/24 h time text                     |
-| `src/pkjs/index.js`    | Phone glue: Calendar plugin read, AppMessage send                    |
-| `src/pkjs/plan.js`     | Pure alarm planner and message encoding (no Pebble globals)          |
+| `src/c/sync.c`         | AppMessage: REQUEST_SYNC with retries, settings message (Off cancels every wakeup), plan buffer, commit (wakeups, storage, glance), TEST_ALARM |
+| `src/c/store.c`        | Persistent storage of the committed plan, last sync time, last error, alarm settings, the one snoozed alarm |
+| `src/c/plan.c`         | Plan types, wakeup cookies, pure checks (plan complete, alarm for cookie, refresh time moved clear of the other wakeups, snooze time and snooze check) |
+| `src/c/pattern.c`      | Vibration pattern tables in PATTERN id order; `scripts/build-settings-page.js` reads them for the page |
+| `src/c/ringer.c`       | Repeating vibration in the chosen pattern, pause between repeats, ring length limit, optional backlight |
+| `src/c/alarm_window.c` | Alarm screen (title, start time; Up snoozes to the meeting start, the other buttons dismiss; touch does not) |
+| `src/c/main_window.c`  | Upcoming alarms list, sync status footer with the next sync, off screen, Select long press = test alarm |
+| `src/c/glance.c`, `format.c` | Launcher glance slices (next alarm, "No meetings", "Alarms off"); 12/24 h time text |
+| `src/pkjs/index.js`    | Phone glue: Calendar plugin read, AppMessage send, settings page open and save |
+| `src/pkjs/plan.js`     | Pure alarm planner, settings defaults, next sync time, dry run and message encoding (no Pebble globals) |
 | `src/pkjs/calendar.js` | Pure Calendar plugin envelope reader                                 |
+| `src/pkjs/settings.js` | Pure settings page round trip: builds the `data:` URL with the page input, parses the page result |
+| `src/settings/settings.html` | Settings page template (the build inlines `plan.js` and the patterns) |
 | `tests/*.test.js`      | `node --test` unit tests for the pure JS modules and the release workflows |
-| `tests/c/`             | Host-compiled C tests for the pure C checks (`make -C tests/c`)      |
+| `tests/c/`             | Host-compiled C tests for the pure C checks and the vibration patterns (`make -C tests/c`) |
 | `docs/protocol.md`     | Watch ↔ phone message contract and plan rules: read before changing either side |
-| `scripts/`             | `setup.sh` (bootstrap), `doctor.sh` (read-only readiness check)      |
+| `scripts/`             | `setup.sh` (bootstrap), `doctor.sh` (read-only readiness check), `build-settings-page.js` (below), `tag-release.sh` (next version and tag; the release workflow runs it) |
+| `scripts/build-settings-page.js` | Writes the gitignored `src/pkjs/settings_page.js` (template + `plan.js` + patterns) during `pebble build` |
 | `.github/workflows/`   | CI runs the gate; a green merge to `main` is released                |
 
 ## Commands
@@ -38,7 +42,7 @@ Drive and prove a change on the emulator with the `meetingalarm-verify` skill an
 ## Definition of done
 
 1. `npm run check` passes.
-2. The `meetingalarm-verify` skill proved the change in the running app: on the emulator, and on the watch for the items that skill names as watch only (real calendar, touch, vibration, wakeup launches).
+2. The `meetingalarm-verify` skill proved the change in the running app: on the emulator, and on the watch for the items that skill names as watch only (real calendar, the settings page as the Pebble app opens it, touch, vibration, wakeup launches).
 3. A change to a message key or the plan rules updated `docs/protocol.md`, both sides and the tests in the same change. A change to a surface the verify skill drives (a button, a screen text, a log line it waits on) updated the skill and its `features/` map in the same change.
 4. A merge to `main` is a release: CI bumps the version, tags and publishes the `.pbw`. Nobody tags or publishes by hand.
 
@@ -48,6 +52,8 @@ Drive and prove a change on the emulator with the `meetingalarm-verify` skill an
 - Keep planning logic in `plan.js` and test it there with literal times; `index.js` holds only Pebble API glue.
 - No fake calendar data outside `tests/`. The emulator's sample events are emulator data: label them so in any proof.
 - One `emery` emulator per user: a second one writes the same flash file. Do not start one beside an emulator another session runs.
+- Made-up names only in tests, fixtures, docs, code comments and commit messages: calendars `Work`, `Home`, `Team`; meetings `Budget review`, `Team standup`; accounts `user@example.com`. Never copy a real person, employer, account or calendar entry from the phone, a log or a screenshot into the repo.
+- The leak gate guards this repo: the `pre-commit`, `commit-msg` and `pre-push` hooks in `.git/hooks` check each commit and push against a private denylist. Keep them on: no `--no-verify`, no edits to the hooks. A hit is a stop: fix the text, never the pattern. Full-history scan by hand (needs Docker for gitleaks; exit 0 is clean): `"$DOTFILES/ai/common/skills/my-leak-gate/scan-repo.sh" .`. A new clone gets the hooks from `install-hooks.sh <repo> <commit-email>` in the same folder.
 
 ## Skills
 

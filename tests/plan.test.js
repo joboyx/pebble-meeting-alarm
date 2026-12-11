@@ -2,24 +2,49 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { buildPlan, planMessages } = require('../src/pkjs/plan.js');
+const {
+  buildPlan, dryRun, planMessages, nextSyncTime, syncsPerDay, calendarList,
+  settingsWithDefaults, settingsMessage, syncMessages
+} = require('../src/pkjs/plan.js');
 
-// 2026-01-01T00:00:00Z, on a minute boundary.
+// 2026-01-01T00:00:00Z, on a minute boundary. With the default settings and
+// UTC, the next sync slot is 02:00 (outside active hours: 17, 20, 23, 2, 5).
 const NOW = 1767225600;
+const NEXT_SLOT = 1767232800;
+const UTC_PLUS_8 = 8 * 3600;
 
-function meeting(title, start) {
-  return { title, start, allDay: false };
+function meeting(title, start, calendar) {
+  return { title, start, allDay: false, calendar: calendar || 'Work' };
 }
 
 test('drops all-day events', () => {
   const plan = buildPlan([
-    { title: 'Holiday', start: 1767229200, allDay: true },
-    meeting('Standup', 1767232800)
+    { title: 'Holiday', start: 1767229200, allDay: true, calendar: 'Holidays' },
+    meeting('Standup', 1767236400)
   ], NOW);
 
   assert.deepEqual(plan.alarms, [
-    { alarmTime: 1767232740, meetingStart: 1767232800, title: 'Standup' }
+    { alarmTime: 1767236340, meetingStart: 1767236400, title: 'Standup' }
   ]);
+});
+
+test('rings all-day events when skipAllDay is off', () => {
+  const plan = buildPlan([
+    { title: 'Holiday', start: 1767229200, allDay: true, calendar: 'Holidays' }
+  ], NOW, { skipAllDay: false });
+
+  assert.deepEqual(plan.alarms, [
+    { alarmTime: 1767229140, meetingStart: 1767229200, title: 'Holiday' }
+  ]);
+});
+
+test('drops the events of a muted calendar', () => {
+  const plan = buildPlan([
+    meeting('Standup', 1767236400, 'Work'),
+    meeting('Gym', 1767238200, 'Personal')
+  ], NOW, { mutedCalendars: ['Personal'] });
+
+  assert.deepEqual(plan.alarms.map((a) => a.title), ['Standup']);
 });
 
 test('drops events that start 90 s or less from now', () => {
@@ -30,6 +55,27 @@ test('drops events that start 90 s or less from now', () => {
 
   assert.deepEqual(plan.alarms, [
     { alarmTime: 1767225631, meetingStart: 1767225691, title: 'Just in time' }
+  ]);
+});
+
+test('rings the lead time before the start, and drops what starts within lead + 30 s', () => {
+  const plan = buildPlan([
+    meeting('Too soon', 1767225930),
+    meeting('Design review', 1767225931),
+    meeting('Retro', 1767236400)
+  ], NOW, { leadS: 300 });
+
+  assert.deepEqual(plan.alarms, [
+    { alarmTime: 1767225631, meetingStart: 1767225931, title: 'Design review' },
+    { alarmTime: 1767236100, meetingStart: 1767236400, title: 'Retro' }
+  ]);
+});
+
+test('rings at the start with a 0 min lead', () => {
+  const plan = buildPlan([meeting('Standup', 1767236400)], NOW, { leadS: 0 });
+
+  assert.deepEqual(plan.alarms, [
+    { alarmTime: 1767236400, meetingStart: 1767236400, title: 'Standup' }
   ]);
 });
 
@@ -60,38 +106,61 @@ test('drops an alarm less than 60 s after the previous kept alarm', () => {
   ]);
 });
 
-test('keeps 7 alarms and refreshes 60 s after the last one', () => {
+test('keeps 6 alarms and refreshes after the 6th meeting start', () => {
   const events = [];
   for (let i = 1; i <= 8; i += 1) events.push(meeting('M' + i, NOW + i * 600));
 
-  const plan = buildPlan(events, NOW);
+  const result = dryRun(events, NOW);
 
-  assert.deepEqual(plan.alarms.map((a) => [a.title, a.alarmTime]), [
+  assert.deepEqual(result.alarms.map((a) => [a.title, a.alarmTime]), [
     ['M1', 1767226140],
     ['M2', 1767226740],
     ['M3', 1767227340],
     ['M4', 1767227940],
     ['M5', 1767228540],
-    ['M6', 1767229140],
-    ['M7', 1767229740]
+    ['M6', 1767229140]
   ]);
-  assert.equal(plan.refreshTime, 1767229800);
+  assert.deepEqual(result.rows.map((r) => r.reason), [null, null, null, null, null, null, 'full', 'full']);
+  // The 6th alarm + 60 s is M6's start, so the refresh moves 60 s past it.
+  assert.equal(result.refreshTime, 1767229260);
 });
 
-test('refreshes 3 h from now when fewer than 7 alarms are kept', () => {
-  const plan = buildPlan([meeting('Standup', 1767232800)], NOW);
+test('refreshes at the next sync slot when fewer than 6 alarms are kept', () => {
+  const plan = buildPlan([meeting('Standup', 1767236400)], NOW);
 
-  assert.equal(plan.refreshTime, 1767236400);
+  assert.equal(plan.refreshTime, NEXT_SLOT);
 });
 
-test('moves the refresh forward out of every alarm window', () => {
+test('moves the refresh forward out of every alarm time and meeting start', () => {
   const plan = buildPlan([
-    meeting('Late call', 1767236430),
-    meeting('Later call', 1767236490)
+    meeting('Late call', 1767232830),
+    meeting('Later call', 1767232920)
   ], NOW);
 
-  assert.deepEqual(plan.alarms.map((a) => a.alarmTime), [1767236370, 1767236430]);
-  assert.equal(plan.refreshTime, 1767236490);
+  assert.deepEqual(plan.alarms.map((a) => a.alarmTime), [1767232770, 1767232860]);
+  assert.equal(plan.refreshTime, 1767232980);
+});
+
+test('tells why each event gets no alarm', () => {
+  const result = dryRun([
+    meeting('Retro', 1767236400),
+    meeting('Gym', 1767232800, 'Personal'),
+    { title: 'Holiday', start: 1767225600, allDay: true, calendar: 'Holidays' },
+    meeting('Too soon', 1767225660),
+    meeting('Design review', 1767240030),
+    meeting('Lunch', 1767240050),
+    meeting('Planning', 1767240070)
+  ], NOW, { mutedCalendars: ['Personal'] });
+
+  assert.deepEqual(result.rows.map((r) => [r.title, r.reason, r.alarmTitle]), [
+    ['Holiday', 'allDay', null],
+    ['Too soon', 'tooSoon', null],
+    ['Gym', 'muted', null],
+    ['Retro', null, 'Retro'],
+    ['Design review', null, 'Design review +1'],
+    ['Lunch', 'sameMinute', null],
+    ['Planning', 'tooClose', null]
+  ]);
 });
 
 test('cuts a long title to 48 bytes without splitting a character', () => {
@@ -122,21 +191,120 @@ test('labels an untitled meeting', () => {
   assert.equal(plan.alarms[0].title, 'Meeting');
 });
 
+test('next sync: on the hour in active hours, from the end of active hours outside', () => {
+  // [local time, UTC unix now, expected UTC unix], default 8:00 AM to 5:00 PM in UTC+8.
+  const cases = [
+    ['20:40', 1767271200, 1767279600], // → 23:00
+    ['09:10', 1767229800, 1767232800], // → 10:00
+    ['07:10', 1767222600, 1767225600], // → 08:00, the start of active hours
+    ['16:30', 1767256200, 1767258000] // → 17:00, the end of active hours
+  ];
+  assert.equal(cases.length, 4);
+  for (const [local, now, expected] of cases) {
+    assert.equal(nextSyncTime(now, {}, UTC_PLUS_8), expected, local);
+  }
+});
+
+test('next sync: every 30 min falls on :00 and :30', () => {
+  assert.equal(nextSyncTime(1767229800, { activeEveryS: 1800 }, UTC_PLUS_8), 1767231000);
+});
+
+test('next sync: a slot within 30 s of now is skipped', () => {
+  // 09:59:40 UTC: 10:00 is 20 s away, so the next slot is 11:00.
+  assert.equal(nextSyncTime(1767261580, {}, 0), 1767265200);
+});
+
+test('next sync: active hours that cross midnight (3:00 PM to 12:00 AM)', () => {
+  const settings = { activeStart: '15:00', activeEnd: '00:00' };
+  // [local time, now, expected], UTC.
+  const cases = [
+    ['23:40', 1767310800, 1767312000], // → 00:00, the end of active hours
+    ['00:10', 1767226200, 1767236400], // → 03:00, outside
+    ['14:20', 1767277200, 1767279600], // → 15:00, after the 12:00 outside slot
+    ['16:05', 1767283500, 1767286800] // → 17:00, inside
+  ];
+  assert.equal(cases.length, 4);
+  for (const [local, now, expected] of cases) {
+    assert.equal(nextSyncTime(now, settings, 0), expected, local);
+  }
+});
+
+test('counts the syncs of a day', () => {
+  assert.deepEqual(syncsPerDay({}), { active: 9, outside: 5 });
+  assert.deepEqual(syncsPerDay({ activeStart: '15:00', activeEnd: '00:00', activeEveryS: 1800 }),
+    { active: 18, outside: 5 });
+});
+
+test('lists calendars seen in the events, then muted calendars not seen', () => {
+  const list = calendarList([
+    meeting('Standup', 1767236400, 'Work'),
+    meeting('Gym', 1767238200, 'Personal'),
+    meeting('Retro', 1767240000, 'Work')
+  ], ['Personal', 'Old team']);
+
+  assert.deepEqual(list, [
+    { name: 'Work', count: 2, muted: false },
+    { name: 'Personal', count: 1, muted: true },
+    { name: 'Old team', count: 0, muted: true }
+  ]);
+});
+
+test('fills missing settings with the defaults', () => {
+  const settings = settingsWithDefaults({ leadS: 300, snooze: false });
+
+  assert.equal(settings.leadS, 300);
+  assert.equal(settings.snooze, false);
+  assert.equal(settings.enabled, true);
+  assert.deepEqual(settings.mutedCalendars, []);
+  assert.equal(settings.activeStart, '08:00');
+  assert.equal(settings.activeEnd, '17:00');
+});
+
 test('encodes the plan as alarm messages then one SYNC_DONE message', () => {
   const messages = planMessages(buildPlan([
-    meeting('Standup', 1767232800),
-    meeting('Retro', 1767234600)
+    meeting('Standup', 1767236400),
+    meeting('Retro', 1767238200)
   ], NOW));
 
   assert.deepEqual(messages, [
-    { ALARM_INDEX: 0, ALARM_TIME: 1767232740, MEETING_START: 1767232800, TITLE: 'Standup' },
-    { ALARM_INDEX: 1, ALARM_TIME: 1767234540, MEETING_START: 1767234600, TITLE: 'Retro' },
-    { SYNC_DONE: 1, ALARM_COUNT: 2, REFRESH_TIME: 1767236400 }
+    { ALARM_INDEX: 0, ALARM_TIME: 1767236340, MEETING_START: 1767236400, TITLE: 'Standup' },
+    { ALARM_INDEX: 1, ALARM_TIME: 1767238140, MEETING_START: 1767238200, TITLE: 'Retro' },
+    { SYNC_DONE: 1, ALARM_COUNT: 2, REFRESH_TIME: NEXT_SLOT }
   ]);
 });
 
 test('encodes an empty plan as a single SYNC_DONE message', () => {
   assert.deepEqual(planMessages(buildPlan([], NOW)), [
-    { SYNC_DONE: 1, ALARM_COUNT: 0, REFRESH_TIME: 1767236400 }
+    { SYNC_DONE: 1, ALARM_COUNT: 0, REFRESH_TIME: NEXT_SLOT }
+  ]);
+});
+
+test('encodes the watch settings as one message', () => {
+  assert.deepEqual(settingsMessage({}), {
+    ENABLED: 1, PATTERN: 0, RING_S: 120, GAP_MS: 2000, BACKLIGHT: 1, SNOOZE: 1
+  });
+  assert.deepEqual(settingsMessage({
+    enabled: false, pattern: 1, ringS: 60, gapMs: 5000, backlight: false, snooze: false
+  }), { ENABLED: 0, PATTERN: 1, RING_S: 60, GAP_MS: 5000, BACKLIGHT: 0, SNOOZE: 0 });
+});
+
+test('a sync reply starts with the settings, then the plan', () => {
+  assert.deepEqual(syncMessages({ pattern: 2 }, null, [meeting('Standup', 1767236400)], NOW, 0), [
+    { ENABLED: 1, PATTERN: 2, RING_S: 120, GAP_MS: 2000, BACKLIGHT: 1, SNOOZE: 1 },
+    { ALARM_INDEX: 0, ALARM_TIME: 1767236340, MEETING_START: 1767236400, TITLE: 'Standup' },
+    { SYNC_DONE: 1, ALARM_COUNT: 1, REFRESH_TIME: NEXT_SLOT }
+  ]);
+});
+
+test('a sync reply carries the calendar error after the settings', () => {
+  assert.deepEqual(syncMessages({}, 'Calendar timeout', null, NOW, 0), [
+    { ENABLED: 1, PATTERN: 0, RING_S: 120, GAP_MS: 2000, BACKLIGHT: 1, SNOOZE: 1 },
+    { SYNC_ERROR: 'Calendar timeout' }
+  ]);
+});
+
+test('with alarms off, a sync reply is the settings message only', () => {
+  assert.deepEqual(syncMessages({ enabled: false }, null, [meeting('Standup', 1767236400)], NOW, 0), [
+    { ENABLED: 0, PATTERN: 0, RING_S: 120, GAP_MS: 2000, BACKLIGHT: 1, SNOOZE: 1 }
   ]);
 });

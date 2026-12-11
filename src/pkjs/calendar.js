@@ -8,6 +8,7 @@
  *   name:      { shortText: { text }, longText: { text } }
  *   starts_at: { shortText: { text: "09:30" }, timestamp: { value: <unix s> } }
  *   all_day:   { boolean: { value } }
+ *   calendar:  { shortText: { text } }   (the name of the event's calendar)
  */
 
 /**
@@ -15,8 +16,8 @@
  *
  * @param {{instances: Array<{properties: Object}>}} envelope - The object the
  *   Calendar plugin passes to onData.
- * @returns {Array<{title: string, start: number, allDay: boolean}>} Events;
- *   start is in unix seconds.
+ * @returns {Array<{title: string, start: number, allDay: boolean, calendar: string}>}
+ *   Events; start is in unix seconds.
  */
 function eventsFromEnvelope(envelope) {
   return envelope.instances.map(function (instance) {
@@ -24,7 +25,8 @@ function eventsFromEnvelope(envelope) {
     return {
       title: p.name.longText.text,
       start: p.starts_at.timestamp.value,
-      allDay: p.all_day.boolean.value
+      allDay: p.all_day.boolean.value,
+      calendar: p.calendar.shortText.text
     };
   });
 }

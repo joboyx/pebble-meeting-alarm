@@ -4,6 +4,8 @@ node_modules/
 .waf*
 *.pbw
 *.pyc
+# Written by scripts/build-settings-page.js during `pebble build`.
+src/pkjs/settings_page.js
 .DS_Store
 
 # Agent harness files: always committed.

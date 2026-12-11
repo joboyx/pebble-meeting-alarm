@@ -10,9 +10,18 @@
 #include <time.h>
 
 /**
- * Most alarms in one plan; wakeup slot 8 is for the refresh (docs/protocol.md).
+ * Wakeups one app can have scheduled at a time (Wakeup API).
  */
-#define PLAN_MAX_ALARMS 7
+#define PLAN_MAX_WAKEUPS 8
+
+/**
+ * Most alarms in one plan: the other 2 wakeups are the snooze and the
+ * refresh (docs/protocol.md).
+ */
+#define PLAN_MAX_ALARMS 6
+
+_Static_assert(PLAN_MAX_ALARMS + 2 <= PLAN_MAX_WAKEUPS,
+               "alarms + snooze + refresh must fit the app's wakeups");
 
 /**
  * Title buffer size: 48 bytes of UTF-8 plus the terminator.
@@ -26,6 +35,11 @@
 #define PLAN_REFRESH_COOKIE 100
 
 /**
+ * Wakeup cookie of the snooze wakeup.
+ */
+#define PLAN_SNOOZE_COOKIE 101
+
+/**
  * Delay of the fallback refresh wakeup that a refresh launch schedules before
  * it syncs, so that a failed sync still leaves a future refresh.
  */
@@ -35,6 +49,11 @@
  * Wakeup API window: no two wakeups within this many seconds of each other.
  */
 #define PLAN_WAKEUP_WINDOW_S 60
+
+/**
+ * Wakeup API: no wakeup within this many seconds of the current time.
+ */
+#define PLAN_WAKEUP_MIN_DELAY_S 30
 
 /**
  * One alarm of the plan. Times are unix seconds (UTC).
@@ -74,12 +93,63 @@ bool plan_is_complete(uint32_t received_mask, int32_t count);
 const Alarm *plan_alarm_for_cookie(const Plan *plan, int32_t cookie);
 
 /**
- * Picks the time of the fallback refresh wakeup: now + 20 min, moved forward
- * until it is at least PLAN_WAKEUP_WINDOW_S from every alarm of the plan
- * (the stored alarms still hold their wakeups).
+ * Moves a refresh time forward until it is at least PLAN_WAKEUP_WINDOW_S
+ * from every alarm time and meeting start of the plan (a snooze rings at a
+ * meeting start) and from the snooze time.
  *
- * @param plan The stored plan; alarms in alarm-time order, at least 60 s apart.
+ * @param plan The plan whose alarms hold wakeups.
+ * @param refresh_time The wanted refresh time (unix seconds).
+ * @param snooze_time The pending snooze wakeup, or 0 when there is none.
+ * @return The refresh time (unix seconds), never earlier than refresh_time.
+ */
+time_t plan_clear_refresh_time(const Plan *plan, time_t refresh_time, time_t snooze_time);
+
+/**
+ * Picks the time of the fallback refresh wakeup: now + 20 min, moved forward
+ * as plan_clear_refresh_time() does (the stored alarms still hold their
+ * wakeups).
+ *
+ * @param plan The stored plan.
  * @param now The current time (unix seconds).
+ * @param snooze_time The pending snooze wakeup, or 0 when there is none.
  * @return The fallback refresh time (unix seconds).
  */
-time_t plan_fallback_refresh_time(const Plan *plan, time_t now);
+time_t plan_fallback_refresh_time(const Plan *plan, time_t now, time_t snooze_time);
+
+/**
+ * Picks the time a snooze of a ringing alarm rings again: the meeting start.
+ *
+ * @param alarm The ringing alarm.
+ * @param now The current time (unix seconds).
+ * @return The meeting start; 0 when no snooze is possible, because the alarm
+ *   rings at the meeting start (lead 0, or a snoozed alarm) or the meeting
+ *   starts within PLAN_WAKEUP_MIN_DELAY_S. Up then dismisses.
+ */
+time_t plan_snooze_time(const Alarm *alarm, time_t now);
+
+/**
+ * Result of a snooze check.
+ */
+typedef enum {
+  PLAN_SNOOZE_NONE,     // no snooze possible: Up dismisses like the other buttons
+  PLAN_SNOOZE_REFUSED,  // a snooze is pending, or another wakeup is within PLAN_WAKEUP_WINDOW_S
+  PLAN_SNOOZE_OK,       // the snooze wakeup can be scheduled
+} PlanSnooze;
+
+/**
+ * Checks a snooze time against the app's other pending wakeups: the stored
+ * snooze, the alarms of the plan that are still ahead and the refresh. The
+ * app keeps one snoozed alarm, so a pending snooze refuses a second one.
+ *
+ * @param plan The stored plan.
+ * @param snooze_time The result of plan_snooze_time().
+ * @param pending_snooze_time The time of the stored snooze, or 0 when there
+ *   is none. A time at or before now already rang.
+ * @param now The current time (unix seconds).
+ * @return PLAN_SNOOZE_NONE when snooze_time is 0 or within
+ *   PLAN_WAKEUP_MIN_DELAY_S of now, PLAN_SNOOZE_REFUSED when a snooze is
+ *   still ahead of now or a pending wakeup is within PLAN_WAKEUP_WINDOW_S of
+ *   snooze_time, else PLAN_SNOOZE_OK.
+ */
+PlanSnooze plan_snooze_check(const Plan *plan, time_t snooze_time, time_t pending_snooze_time,
+                             time_t now);

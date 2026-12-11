@@ -1,6 +1,6 @@
 # Meeting Alarm
 
-Pebble watchapp for Pebble Time 2 (`emery`). One minute before each calendar meeting, the watch wakes up and vibrates like an alarm until you dismiss it.
+Pebble watchapp for Pebble Time 2 (`emery`). One minute before each calendar meeting (by default), the watch wakes up and vibrates like an alarm until you dismiss or snooze it.
 
 Meetings come from the Pebble app's built-in Calendar plugin. The phone builds the alarm plan; the watch stores it and schedules wakeups.
 
@@ -26,7 +26,8 @@ Without Developer Connection, send `build/pebble-meeting-alarm.pbw` to the phone
 
 ## Use
 
-- The alarm rings for up to 2 minutes; any button dismisses it (a touch does not).
-- Open the app to see the planned alarms and the last sync. Long-press **Select** to fire a test alarm.
+- The alarm rings for up to 2 minutes. **Up** snoozes it to the meeting start; the other buttons dismiss it (a touch does not).
+- Open the app to see the planned alarms, the last sync and the next one. Long-press **Select** to fire a test alarm.
+- **Settings** (gear on Meeting Alarm's page in the Pebble app): calendars that ring, lead time, all-day events, vibration, ring length, pause, backlight, snooze, sync hours, an on/off switch, and a dry run of the next alarms. The page works offline; the settings live in the Pebble app.
 
 The watch ↔ phone messages are in [docs/protocol.md](docs/protocol.md).

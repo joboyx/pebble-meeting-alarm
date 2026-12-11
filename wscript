@@ -13,6 +13,9 @@ def configure(ctx):
 
 def build(ctx):
     ctx.load('pebble_sdk')
+    # Writes src/pkjs/settings_page.js before the JS glob below picks it up.
+    if ctx.exec_command(['node', 'scripts/build-settings-page.js'], cwd=ctx.path.abspath()):
+        ctx.fatal('scripts/build-settings-page.js failed')
     binaries = []
     for platform in ctx.env.TARGET_PLATFORMS:
         ctx.set_env(ctx.all_envs[platform])

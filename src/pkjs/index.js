@@ -3,11 +3,15 @@
 /*
  * Phone side of Meeting Alarm. On REQUEST_SYNC from the watch it reads the
  * upcoming events from the Pebble app's built-in Calendar plugin, builds the
- * alarm plan and sends it to the watch. Protocol: docs/protocol.md.
+ * alarm plan with the saved settings and sends both to the watch. It also
+ * opens the settings page and saves its result. Protocol: docs/protocol.md.
  */
 
 var plan = require('./plan');
 var calendar = require('./calendar');
+var settingsPage = require('./settings');
+// Built by scripts/build-settings-page.js during `pebble build`.
+var SETTINGS_PAGE = require('./settings_page');
 
 // The plugin returns events soonest first, in-progress and all-day ones
 // included; 50 covers two busy days.
@@ -23,8 +27,26 @@ var ERROR_TEXT = {
   TIMEOUT: 'Calendar timeout'
 };
 var ERROR_TEXT_MAX = 32;
+// localStorage key of the settings the settings page saved.
+var SETTINGS_KEY = 'settings';
 
 var syncing = false;
+// A sync asked for while one runs: { test: boolean }, run when it ends.
+var queued = null;
+
+/**
+ * Reads the saved settings; missing keys use the defaults.
+ */
+function savedSettings() {
+  return plan.settingsWithDefaults(JSON.parse(localStorage.getItem(SETTINGS_KEY)));
+}
+
+/**
+ * Returns local time minus UTC for the given time, in seconds.
+ */
+function utcOffsetS(nowS) {
+  return -new Date(nowS * 1000).getTimezoneOffset() * 60;
+}
 
 /**
  * Sends the messages one after another; each waits for the previous ACK.
@@ -78,7 +100,7 @@ function readCalendar(callback) {
   subscription = Pebble.subscribeToSource({
     category: 'calendar',
     item: 'event',
-    properties: ['name', 'starts_at', 'all_day'],
+    properties: ['name', 'starts_at', 'all_day', 'calendar'],
     limit: EVENT_LIMIT,
     onData: function (envelope) {
       finish(null, calendar.eventsFromEnvelope(envelope));
@@ -91,25 +113,48 @@ function readCalendar(callback) {
 }
 
 /**
- * Runs one sync: read the calendar, build the plan, send it to the watch.
+ * Sends one sync reply to the watch: the settings, then the plan (or the
+ * calendar error) while alarms are on, then TEST_ALARM when asked.
  */
-function sync() {
+function sendSync(settings, errorText, events, test) {
+  var now = Math.floor(Date.now() / 1000);
+  var messages = plan.syncMessages(settings, errorText, events, now, utcOffsetS(now));
+  var done = messages[messages.length - 1];
+  if (!settings.enabled) {
+    console.log('Meeting Alarm: alarms off');
+  } else if (done.SYNC_DONE) {
+    console.log('Meeting Alarm: ' + events.length + ' events, ' + done.ALARM_COUNT +
+      ' alarms, refresh at ' + done.REFRESH_TIME);
+  }
+  if (test) messages.push({ TEST_ALARM: 1 });
+  sendInOrder(messages, function (ok) {
+    syncing = false;
+    if (!ok) console.log('Meeting Alarm: watch did not accept the plan');
+    if (queued) {
+      var next = queued;
+      queued = null;
+      sync(next.test);
+    }
+  });
+}
+
+/**
+ * Runs one sync: read the calendar (only while alarms are on), build the
+ * plan with the saved settings, send it to the watch. A REQUEST_SYNC that
+ * arrives while a sync runs is a repeat of the watch's request: dropped.
+ *
+ * @param {boolean} test - Also ask the watch for a test alarm.
+ */
+function sync(test) {
   if (syncing) return;
   syncing = true;
+  var settings = savedSettings();
+  if (!settings.enabled) {
+    sendSync(settings, null, null, test);
+    return;
+  }
   readCalendar(function (errorText, events) {
-    var messages;
-    if (errorText) {
-      messages = [{ SYNC_ERROR: errorText }];
-    } else {
-      var result = plan.buildPlan(events, Math.floor(Date.now() / 1000));
-      console.log('Meeting Alarm: ' + events.length + ' events, ' + result.alarms.length +
-        ' alarms, refresh at ' + result.refreshTime);
-      messages = plan.planMessages(result);
-    }
-    sendInOrder(messages, function (ok) {
-      syncing = false;
-      if (!ok) console.log('Meeting Alarm: watch did not accept the plan');
-    });
+    sendSync(settings, errorText, events, test);
   });
 }
 
@@ -118,5 +163,25 @@ Pebble.addEventListener('ready', function () {
 });
 
 Pebble.addEventListener('appmessage', function (e) {
-  if (e.payload.REQUEST_SYNC !== undefined) sync();
+  if (e.payload.REQUEST_SYNC !== undefined) sync(false);
+});
+
+Pebble.addEventListener('showConfiguration', function () {
+  readCalendar(function (errorText, events) {
+    Pebble.openURL(settingsPage.settingsPageUrl(SETTINGS_PAGE, {
+      settings: savedSettings(),
+      events: events || [],
+      error: errorText
+    }));
+  });
+});
+
+Pebble.addEventListener('webviewclosed', function (e) {
+  var result = settingsPage.parseSettingsResponse(e.response);
+  if (!result) return;
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(result.settings));
+  console.log('Meeting Alarm: settings saved' + (result.test ? ', test alarm asked' : ''));
+  // A save is never dropped: while a sync runs, another sync follows it.
+  if (syncing) queued = { test: result.test || !!(queued && queued.test) };
+  else sync(result.test);
 });
