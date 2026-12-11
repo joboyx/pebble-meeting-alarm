@@ -24,6 +24,7 @@ Declared in `package.json` → `pebble.messageKeys`; in C use `MESSAGE_KEY_<NAME
 | `BACKLIGHT`     | phone → watch | int    | `1`: backlight on while it rings                            |
 | `SNOOZE`        | phone → watch | int    | `1`: Up snoozes the alarm to the meeting start              |
 | `TEST_ALARM`    | phone → watch | int    | `1`; ring one test alarm now                                |
+| `PATTERN_PICK`  | watch → phone | int    | a `PATTERN` id the user picked on the Vibrations screen; the phone saves it as `pattern` |
 
 All times are integer unix seconds (UTC), sent as int32.
 
@@ -58,6 +59,14 @@ All times are integer unix seconds (UTC), sent as int32.
 - Re-send `REQUEST_SYNC` every 3 s, up to 10 tries, until the first phone message arrives. An outbox failure alone is not enough: a request sent before the phone JS is ready can be acknowledged and then dropped. The phone ignores a `REQUEST_SYNC` that arrives while its own sync runs.
 - `TEST_ALARM` rings the test alarm ("Test alarm", the vibration name and the ring limit) with the stored settings, as a Select long press does.
 
+## Vibration picker
+
+The settings page cannot make the watch vibrate while it is open, so the watch has its own picker: a long press of Down on the main screen (also on the off screen) opens the Vibrations screen.
+
+- Select plays one round of the selected pattern at once (the steps of `src/c/pattern.c`, no repeat and no pause), and stops a preview that still plays. Back stops it too.
+- A long press of Select sends `{PATTERN_PICK: <id>}`. The phone's settings are the source of truth (every sync sends them again), so the watch stores the pattern only when the phone ACKs the message. Then the row shows "In use" and the screen shows "Using <name>". When the message cannot be sent or gets no ACK, the screen shows "Not saved: phone not connected" and the stored pattern stays.
+- The phone saves the id as `pattern` in the saved settings, as a page save does, and starts no sync. It rejects an id that is not a `PATTERN` id.
+
 ## Alarm and snooze
 
 - The alarm rings the stored pattern, repeated with the stored pause, until a button or the ring limit. The backlight stays on while it rings only when `BACKLIGHT` is `1`. A touch does not dismiss.
@@ -89,6 +98,7 @@ The page is `src/settings/settings.html`. `pebble build` runs `scripts/build-set
 2. The page lists the calendar names seen in the events plus the muted names (the plugin has no call that lists calendars), and shows the dry run: the next alarms and the next sync with the current choices.
 3. **Save** or **Save and test on watch** navigates to `pebblejs://close#<URL-encoded JSON>`; under `pebble emu-app-config` it goes to the `return_to` URL instead. The JSON holds every key below plus `test` (`true` for the test).
 4. On `webviewclosed` the phone keeps only the keys below, saves them in `localStorage` (key `settings`) and syncs. A page closed with no result changes nothing.
+5. A `PATTERN_PICK` from the watch changes `pattern` in the same saved settings, so the page shows the picked pattern next time it opens.
 
 | Key             | Default   | Values on the page                                       |
 | --------------- | --------- | -------------------------------------------------------- |

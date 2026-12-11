@@ -4,6 +4,7 @@
 #include "plan.h"
 #include "store.h"
 #include "sync.h"
+#include "vibration_window.h"
 
 #define FOOTER_HEIGHT 30
 #define OFF_MARGIN 12
@@ -13,6 +14,8 @@ static MenuLayer *s_menu_layer;
 static TextLayer *s_footer_layer;
 static TextLayer *s_off_layer;
 static TestAlarmHandler s_on_test_alarm;
+// The click config that menu_layer_set_click_config_onto_window() set.
+static ClickConfigProvider s_menu_click_config;
 static Plan s_plan;
 static bool s_enabled;
 // Indexes into s_plan.alarms of the meetings that have not started yet.
@@ -105,6 +108,20 @@ static void prv_select_long(MenuLayer *menu_layer, MenuIndex *index, void *conte
   s_on_test_alarm();
 }
 
+static void prv_down_long(ClickRecognizerRef recognizer, void *context) {
+  vibration_window_push();
+}
+
+/*
+ * The menu layer's own buttons (scroll, Select, Select long press), plus a
+ * long press of Down for the Vibrations screen. A long-press handler turns off
+ * Down's hold-to-repeat scroll; a short press still scrolls.
+ */
+static void prv_click_config(void *context) {
+  s_menu_click_config(context);
+  window_long_click_subscribe(BUTTON_ID_DOWN, 0, prv_down_long, NULL);
+}
+
 static void prv_window_load(Window *window) {
   Layer *root = window_get_root_layer(window);
   const GRect bounds = layer_get_bounds(root);
@@ -120,6 +137,9 @@ static void prv_window_load(Window *window) {
   });
   menu_layer_set_highlight_colors(s_menu_layer, GColorOrange, GColorBlack);
   menu_layer_set_click_config_onto_window(s_menu_layer, window);
+  s_menu_click_config = window_get_click_config_provider(window);
+  window_set_click_config_provider_with_context(window, prv_click_config,
+                                                window_get_click_config_context(window));
   layer_add_child(root, menu_layer_get_layer(s_menu_layer));
 
   s_footer_layer = text_layer_create(

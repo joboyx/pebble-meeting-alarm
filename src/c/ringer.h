@@ -23,3 +23,16 @@ void ringer_start(const AlarmSettings *settings, RingerTimeoutHandler on_timeout
  * Stops the vibration and the forced backlight. No-op when not ringing.
  */
 void ringer_stop(void);
+
+/**
+ * Plays one round of a vibration pattern now, once: no repeat, no pause, no
+ * backlight. Replaces a preview that still plays.
+ *
+ * @param pattern The pattern id (pattern.h).
+ */
+void ringer_preview(int32_t pattern);
+
+/**
+ * Stops a preview that still plays.
+ */
+void ringer_preview_stop(void);

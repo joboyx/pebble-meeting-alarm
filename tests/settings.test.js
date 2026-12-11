@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseSettingsResponse, settingsPageUrl } = require('../src/pkjs/settings.js');
+const { parseSettingsResponse, settingsPageUrl, settingsWithPick } = require('../src/pkjs/settings.js');
 const { buildSettingsModule, patternsFromC, readSources } = require('../scripts/build-settings-page.js');
 
 const DATA_PREFIX = 'data:text/html;charset=utf-8,';
@@ -62,6 +62,29 @@ test('opens the built page with the planner, the patterns and the input', () => 
   assert.ok(html.includes('function buildPlan(events, now, settings, utcOffsetS)'));
   assert.ok(html.includes('"name":"Jackhammer"'));
   assert.ok(!html.includes('/*@'), 'every slot is filled');
+});
+
+test('saves a vibration picked on the watch over the saved settings', () => {
+  const saved = { enabled: true, mutedCalendars: ['Home'], leadS: 300, pattern: 0, stale: 1 };
+
+  assert.deepEqual(settingsWithPick(saved, 2), {
+    enabled: true, mutedCalendars: ['Home'], leadS: 300, pattern: 2
+  });
+});
+
+test('saves a vibration picked on the watch when no settings were saved', () => {
+  assert.deepEqual(settingsWithPick(null, 4), { pattern: 4 });
+});
+
+test('accepts each pattern id of the watch and rejects any other pick', () => {
+  const count = patternsFromC(readSources().patternC).length;
+
+  for (let id = 0; id < count; id++) {
+    assert.equal(settingsWithPick(null, id).pattern, id);
+  }
+  for (const bad of [-1, count, 1.5, '2', null, undefined]) {
+    assert.equal(settingsWithPick({ pattern: 1 }, bad), null, `pick ${bad}`);
+  }
 });
 
 test('reads every vibration pattern of the watch, in id order', () => {

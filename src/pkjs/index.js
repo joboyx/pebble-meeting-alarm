@@ -4,7 +4,8 @@
  * Phone side of Meeting Alarm. On REQUEST_SYNC from the watch it reads the
  * upcoming events from the Pebble app's built-in Calendar plugin, builds the
  * alarm plan with the saved settings and sends both to the watch. It also
- * opens the settings page and saves its result. Protocol: docs/protocol.md.
+ * opens the settings page and saves its result, and saves the vibration
+ * picked on the watch (PATTERN_PICK). Protocol: docs/protocol.md.
  */
 
 var plan = require('./plan');
@@ -35,10 +36,24 @@ var syncing = false;
 var queued = null;
 
 /**
+ * Reads the settings as saved: null when none were saved.
+ */
+function storedSettings() {
+  return JSON.parse(localStorage.getItem(SETTINGS_KEY));
+}
+
+/**
+ * Saves the settings: a settings page result, or a pattern picked on the watch.
+ */
+function saveSettings(settings) {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+}
+
+/**
  * Reads the saved settings; missing keys use the defaults.
  */
 function savedSettings() {
-  return plan.settingsWithDefaults(JSON.parse(localStorage.getItem(SETTINGS_KEY)));
+  return plan.settingsWithDefaults(storedSettings());
 }
 
 /**
@@ -162,8 +177,26 @@ Pebble.addEventListener('ready', function () {
   console.log('Meeting Alarm: phone side ready');
 });
 
+/**
+ * Saves the vibration the user picked on the watch. The watch already uses
+ * it (it stores the pick on this message's ACK), so no sync follows unless a
+ * sync runs now: that sync read the old settings and would send the old
+ * pattern back, so a second sync is queued to send the pick again.
+ */
+function pickPattern(pattern) {
+  var settings = settingsPage.settingsWithPick(storedSettings(), pattern);
+  if (!settings) {
+    console.log('Meeting Alarm: pattern pick ' + pattern + ' rejected');
+    return;
+  }
+  saveSettings(settings);
+  if (syncing) queued = { test: !!(queued && queued.test) };
+  console.log('Meeting Alarm: pattern picked ' + pattern);
+}
+
 Pebble.addEventListener('appmessage', function (e) {
   if (e.payload.REQUEST_SYNC !== undefined) sync(false);
+  if (e.payload.PATTERN_PICK !== undefined) pickPattern(e.payload.PATTERN_PICK);
 });
 
 Pebble.addEventListener('showConfiguration', function () {
@@ -179,7 +212,7 @@ Pebble.addEventListener('showConfiguration', function () {
 Pebble.addEventListener('webviewclosed', function (e) {
   var result = settingsPage.parseSettingsResponse(e.response);
   if (!result) return;
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(result.settings));
+  saveSettings(result.settings);
   console.log('Meeting Alarm: settings saved' + (result.test ? ', test alarm asked' : ''));
   // A save is never dropped: while a sync runs, another sync follows it.
   if (syncing) queued = { test: result.test || !!(queued && queued.test) };

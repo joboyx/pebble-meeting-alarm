@@ -97,8 +97,11 @@ Watch (`<file>:<line>> ` prefix in `logs.txt`):
 | `Snooze wakeup %ld at %ld` | Up snoozed the alarm: wakeup id and snooze time |
 | `Snooze at %ld refused: a snooze is pending, or another wakeup is within 60 s` | Up was refused: another snooze is still pending, or an alarm or the refresh is within 60 s |
 | `Snooze at %ld refused: %ld` | The Wakeup API refused the snooze wakeup (error code) |
+| `Vibe preview: pattern %ld, %lu steps, %lu ms` | Select on the Vibrations screen: one round of that pattern started |
+| `Pattern pick %ld: phone ACK, stored` | Select long press on the Vibrations screen: the phone ACKed PATTERN_PICK, the watch uses the pattern |
+| `Pattern pick %ld not saved: %d` | PATTERN_PICK could not be sent or got no ACK (AppMessage result code) |
 
-Phone side (`pkjs> ` prefix): `Meeting Alarm: settings saved` or `Meeting Alarm: settings saved, test alarm asked` (the page closed with a result), `Meeting Alarm: alarms off` (a sync with alarms Off), `Meeting Alarm: <n> events, <m> alarms, refresh at <unix>`.
+Phone side (`pkjs> ` prefix): `Meeting Alarm: settings saved` or `Meeting Alarm: settings saved, test alarm asked` (the page closed with a result), `Meeting Alarm: alarms off` (a sync with alarms Off), `Meeting Alarm: <n> events, <m> alarms, refresh at <unix>`, `Meeting Alarm: pattern picked <n>` (PATTERN_PICK saved) or `Meeting Alarm: pattern pick <value> rejected` (no PATTERN id).
 
 ## 6. Evidence
 
