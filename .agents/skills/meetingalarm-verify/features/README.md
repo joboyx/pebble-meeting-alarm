@@ -31,14 +31,15 @@ Each feature file starts with an H1 title and one paragraph about the user-visib
 
 ## Features
 
-- [Main screen](./main-screen.md): the list of planned alarms, the empty state, and the sync footer with the next sync time.
+- [Main screen](./main-screen.md): the list of planned alarms by day with countdowns, the empty state with the next sync time, and the sync footer with its moving bar.
+- [Alarm screen](./alarm-screen.md): added after v1.2.0. The looks of a ringing alarm (before and at the start), the action bar, the snooze confirmation and the missed screen.
 - [Calendar sync](./calendar-sync.md): the plan from the phone on each launch, the commit, and the phone-away and error paths.
 - [Settings page](./settings-page.md): added in v1.1.0. Calendars, lead time, all-day events, vibration, ring limit, pause, backlight, snooze, active hours and sync intervals, the On/Off switch, the live dry run, Save, and Save and test on watch.
 - [Vibration picker](./vibration-picker.md): added in v1.2.0. Down long press opens the Vibrations screen: Select plays one round of a pattern, Select long press uses it once the phone saved it.
 - [Test alarm](./test-alarm.md): Select long press (or Save and test on watch) rings a test alarm with the saved vibration and limit. Up snoozes it to now + 1 minute; the other buttons dismiss it.
 - [Meeting alarm](./meeting-alarm.md): the wakeup the lead time before a meeting rings with the saved alarm settings, and dismiss closes the app.
 - [Snooze](./snooze.md): added in v1.1.0. Up on a meeting or test alarm rings it again at the meeting start, or shows "Can't snooze: another alarm is due" (another snooze pending, or another wakeup within 60 s).
-- [Off state](./off-state.md): added in v1.1.0. With alarms off, nothing rings or syncs, and the app shows "Meeting alarms are off."
+- [Off state](./off-state.md): added in v1.1.0. With alarms off, nothing rings or syncs, and the app shows "Alarms are off".
 - [Refresh wakeup](./refresh-wakeup.md): the planned refresh and the fallback refresh when a sync fails.
-- [Launcher glance](./launcher-glance.md): the next alarm in the watch launcher, "No meetings", or "Alarms off".
+- [Launcher glance](./launcher-glance.md): a countdown to the next meeting in the watch launcher, "No meetings", or "Alarms off".
 - [Multi-surface journeys](./multi-surface-journeys.md): install, sync, list, test alarm and exit in one path. A full sweep ends here.

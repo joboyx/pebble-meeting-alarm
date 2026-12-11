@@ -13,7 +13,7 @@ Assets and setup for the Meeting Alarm listing in the [Pebble App Store](https:/
 | `emery_1-main.png` | Screenshot: the alarm list with the sync status line. | 200 × 228 px |
 | `emery_2-alarm.png` | Screenshot: the test alarm screen. | 200 × 228 px |
 | `emery_3-vibrations.png` | Screenshot: the Vibrations screen. | 200 × 228 px |
-| `emery_4-glance.png` | Screenshot: the launcher glance with the next alarm. | 200 × 228 px |
+| `emery_4-glance.png` | Screenshot: the launcher with the app icon and the glance that counts down to the next meeting. | 200 × 228 px |
 | `emery_5-off.png` | Screenshot: the screen when alarms are off. | 200 × 228 px |
 | `src/icon.svg` | Source of the two store icons. | 144 × 144 viewBox |
 | `src/launcher.svg` | Source of the watch launcher icon `resources/images/launcher-icon-25.png`. | 25 × 25 viewBox |

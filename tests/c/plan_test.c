@@ -107,6 +107,21 @@ static void test_snooze_time(void) {
   CHECK_TIME(plan_snooze_time(&at_start, 1767229140), 0);
 }
 
+static void test_snooze_offered(void) {
+  // A test alarm at 1767229140 snoozes to its start 60 s later.
+  // 31 s before the start: the zz shows and Up snoozes.
+  CHECK(plan_snooze_offered(1767229200, 1767229169));
+  // 30 s before the start, or later: no zz, Up dismisses.
+  CHECK(!plan_snooze_offered(1767229200, 1767229170));
+  CHECK(!plan_snooze_offered(1767229200, 1767229200));
+  // No snooze time (snooze off, lead 0, a snooze ring).
+  CHECK(!plan_snooze_offered(0, 1767229140));
+  // The screen and the check agree at the same moment.
+  const Plan empty = plan_with_alarms(NULL, 0);
+  CHECK(plan_snooze_check(&empty, 1767229200, 0, 1767229169) == PLAN_SNOOZE_OK);
+  CHECK(plan_snooze_check(&empty, 1767229200, 0, 1767229170) == PLAN_SNOOZE_NONE);
+}
+
 static void test_snooze_check(void) {
   // Alarms at 9:59 and 10:00 UTC+0 (1767261540, 1767261600); now is 9:59:05.
   const int32_t times[] = {1767261540, 1767261600};
@@ -162,6 +177,7 @@ int main(void) {
   test_plan_is_complete();
   test_plan_alarm_for_cookie();
   test_snooze_time();
+  test_snooze_offered();
   test_snooze_check();
   test_snooze_check_pending_snooze();
   if (s_failures) {

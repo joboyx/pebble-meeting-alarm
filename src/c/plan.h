@@ -128,6 +128,18 @@ time_t plan_fallback_refresh_time(const Plan *plan, time_t now, time_t snooze_ti
 time_t plan_snooze_time(const Alarm *alarm, time_t now);
 
 /**
+ * Tells whether Up can still snooze to a snooze time: the alarm screen shows
+ * the zz only while this is true. The same time rule as plan_snooze_check(),
+ * so the screen never offers a snooze that the check turns into a dismiss.
+ *
+ * @param snooze_time The result of plan_snooze_time(); 0 when no snooze is
+ *   possible.
+ * @param now The current time (unix seconds).
+ * @return true when snooze_time is more than PLAN_WAKEUP_MIN_DELAY_S after now.
+ */
+bool plan_snooze_offered(time_t snooze_time, time_t now);
+
+/**
  * Result of a snooze check.
  */
 typedef enum {

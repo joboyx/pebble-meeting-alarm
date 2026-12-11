@@ -58,6 +58,18 @@
           "name": "IMAGE_LAUNCHER_ICON",
           "file": "images/launcher-icon-25.png",
           "menuIcon": true
+        },
+        {
+          "type": "bitmap",
+          "name": "ACTION_SNOOZE",
+          "file": "images/action-snooze.png",
+          "memoryFormat": "1BitPalette"
+        },
+        {
+          "type": "bitmap",
+          "name": "ACTION_DISMISS",
+          "file": "images/action-dismiss.png",
+          "memoryFormat": "1BitPalette"
         }
       ]
     }

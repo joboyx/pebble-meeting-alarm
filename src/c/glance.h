@@ -6,8 +6,9 @@
 
 /**
  * Rewrites the launcher glance from a committed plan: one slice per upcoming
- * meeting ("Next 14:05 Standup") that expires when the meeting starts, then
- * a final "No meetings" slice.
+ * meeting that expires when the meeting starts, then a final "No meetings"
+ * slice. A slice counts down by itself ("in 25 min · Team standup"); 24 h or
+ * more ahead it shows the day and time instead ("Fri 14:05 · Team standup").
  *
  * @param plan The committed plan.
  */

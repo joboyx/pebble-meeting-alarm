@@ -52,7 +52,7 @@ One action, then one wait or screenshot, then the next action. `wait` reads only
 ```bash
 $H shot 01-main                 # main screen
 $H press select 1000            # long press Select: test alarm
-$H shot 02-test-alarm           # orange screen, "Test alarm", "Up: snooze to <t>" / "Other buttons: dismiss"
+$H shot 02-test-alarm           # dark screen, blue ring, "starts in 1 min", "Test alarm"; action bar zz on Up, ✕ on Select and Down
 $H press down                   # dismiss
 $H shot 03-after-dismiss        # back on the main screen
 ```
@@ -101,6 +101,22 @@ Watch (`<file>:<line>> ` prefix in `logs.txt`):
 | `Pattern pick %ld: phone ACK, stored` | Select long press on the Vibrations screen: the phone ACKed PATTERN_PICK, the watch uses the pattern |
 | `Pattern pick %ld not saved: %d` | PATTERN_PICK could not be sent or got no ACK (AppMessage result code) |
 
+Screens (read them in the screenshot; colours come from `src/c/theme.h`):
+
+| Screen | What it shows |
+| ------ | ------------- |
+| Main list | Status bar clock; a header per day (`TODAY`, `TOMORROW · SAT`, then the weekday); per meeting a bell, the start time in large numerals, a pill "in 25 min" / "in 1 h 55" within 24 h, the title, "Alarm 12:59 · 1 min before"; footer "✓ Synced <time>", "! <error>" or "Not synced yet" |
+| Sync running | Footer "Syncing with phone…" with a short bar moving along its top edge (also at once when a refresh wakeup fires with the main screen open) |
+| Empty plan | Calendar icon in a blue disc, "No meetings ahead", "Next check with your calendar at <time>" |
+| Off | Slashed bell in a grey disc, "Alarms are off", "Turn them on in the Pebble app settings", bottom hint "Hold Down: vibrations" |
+| Alarm, before the start | Black background, white text: clock, white bell on a navy disc in pulsing blue rings, start time, "starts in 1 min" in blue, title (test alarm: "<pattern> · up to <limit>" in grey); navy action bar with a white zz on Up while Up snoozes (until 30 s before the start), white ✕ on Select and Down |
+| Alarm, at the start | Same layout, rings and "starting now" in pink-red, no zz (Up dismisses) |
+| Snooze refused | "Can't snooze: another alarm is due" in orange in place of "starts in", no zz |
+| Snoozed | Navy fill, zz badge, "Snoozed", "rings again at", the time, the title; 1.5 s, then the same exit as a dismiss |
+| Missed | Black background, slashed bell on a navy disc, "Missed" in orange, the title, "started <time>", hint "Any button: close" |
+| Vibrations | Per pattern the name (a check on the one in use), the round length ("15.1 s", "Saving…" while the phone answers) and a rhythm bar |
+| Launcher glance | "in 25 min · <title>"; 24 h or more ahead "<weekday> <time> · <title>"; "No meetings"; "Alarms off" |
+
 Phone side (`pkjs> ` prefix): `Meeting Alarm: settings saved` or `Meeting Alarm: settings saved, test alarm asked` (the page closed with a result), `Meeting Alarm: alarms off` (a sync with alarms Off), `Meeting Alarm: <n> events, <m> alarms, refresh at <unix>`, `Meeting Alarm: pattern picked <n>` (PATTERN_PICK saved) or `Meeting Alarm: pattern pick <value> rejected` (no PATTERN id).
 
 ## 6. Evidence
@@ -132,5 +148,7 @@ When a step in this skill fails or misleads and you verify the fix in the same s
 - 2026-12-11: `pebble screenshot --emulator emery` after pypkjs was stopped started a second emulator on the same flash file. After `emu phone-off`, the helper talks to QEMU directly (`--qemu localhost:<port>`).
 - 2026-12-11: `pebble emu-bt-connection --emulator emery --connected no` did not stop AppMessage: the phone side still answered a sync. To simulate "phone away", use `emu phone-off`.
 - 2026-12-11: a pending wakeup did not fire after `emu-set-time` moved the clock to 15 s before it. It also did not fire in real time later. At the next clock change, the firmware showed "While your Pebble was off wakeup events occurred for: Meeting Alarm" and sometimes launched the app for a missed alarm. A refresh launch (`Fallback refresh wakeup <id> at <t>`) was not reproduced. Until a run proves a recipe, prove wakeup launches on the physical watch.
-- 2026-12-11: `emu down` while the phone side saved settings (a settings page Save, or a pattern pick) left the emulator's PebbleKit JS `localStorage` half written. The next launch threw a JSON `SyntaxError` when it read the settings. Before `emu down`, wait for the `Sync:` line that follows the save. To recover, stop the emulator, then delete the app's store files `<app uuid>.dat`, `.dir` and `.bak` in the `localStorage` folder of the emulator's phone side. That folder is `localstorage/` next to `qemu_spi_flash.bin` in the SDK's per-platform data folder (`<data dir>/<sdk version>/emery/`, where the data dir is `~/Library/Application Support/Pebble SDK` on macOS and `~/.pebble-sdk` or `${XDG_DATA_HOME:-~/.local/share}/pebble-sdk` on Linux). The next launch uses the default settings. Save the wanted settings again with the step 5 recipe.
+- 2026-12-11: `emu down` while the phone side saved settings (a settings page Save, or a pattern pick) left the emulator's PebbleKit JS `localStorage` half written. The next launch threw a JSON `SyntaxError` when it read the settings.
+- 2026-12-12: waiting for the `Sync:` line did not help: `emu down` 40 s after the last save still broke the store. Cause: the store is a Python `dbm.dumb` file, and the phone side writes its index (`<app uuid>.dir`) only when it closes; `pebble kill` never closes it. When a save makes the settings JSON shorter, the stale index keeps the old length and the JSON gets a trailing `}`. Expect this after every run that saved settings. To recover, stop the emulator, then delete the app's store files `<app uuid>.dat`, `.dir` and `.bak` in the `localStorage` folder of the emulator's phone side. That folder is `localstorage/` next to `qemu_spi_flash.bin` in the SDK's per-platform data folder (`<data dir>/<sdk version>/emery/`, where the data dir is `~/Library/Application Support/Pebble SDK` on macOS and `~/.pebble-sdk` or `${XDG_DATA_HOME:-~/.local/share}/pebble-sdk` on Linux). The next launch uses the default settings. Save the wanted settings again with the step 5 recipe. When only the length is stale, setting the length in the `.dir` line (`'settings', (0, <n>)`) to the real JSON length keeps the saved settings instead.
+- 2026-12-12: after Up snoozes, the "Snoozed" confirmation holds 1.5 s and any button closes it. A `press select 1000` in that time closes the confirmation and fires no test alarm. Take the screenshot right after `press up`; read the main screen before the next press.
 - 2026-12-11: QEMU's protocol port takes one client. `pebble logs --qemu` blocks `emu-set-time --qemu`. The helper stops its own QEMU log stream before a direct-QEMU command.

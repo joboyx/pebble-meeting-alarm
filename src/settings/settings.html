@@ -84,7 +84,7 @@
       <div class="txt"><div class="t" style="font-weight:500">Meeting alarms</div><div class="s" id="master-sub"></div></div>
       <button class="sw" role="switch" data-k="enabled" aria-label="Meeting alarms"><i></i></button>
     </div>
-    <div class="offbox">The watch cancels every planned alarm and stops its syncs. Meeting Alarm on the watch shows "Meeting alarms are off".</div>
+    <div class="offbox">The watch cancels every planned alarm and stops its syncs. Meeting Alarm on the watch shows "Alarms are off".</div>
   </div>
 
   <div class="dim">
@@ -274,7 +274,7 @@ var plan = (function () {
     var offsetS = -new Date().getTimezoneOffset() * 60;
     if (!S.enabled) {
       $('plan').innerHTML = '<li class="skip msg"><span class="when">No alarm</span><span class="nm">Meeting alarms are off</span>' +
-        '<span class="mt">The watch shows "Meeting alarms are off".</span></li>';
+        '<span class="mt">The watch shows "Alarms are off".</span></li>';
       $('next').textContent = 'No syncs while alarms are off.';
       return;
     }
