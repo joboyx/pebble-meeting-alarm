@@ -1,0 +1,59 @@
+name: Bug report
+description: Report a problem with Meeting Alarm.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Do not paste real meeting titles, calendar names or accounts: use made-up names. For a security problem, use the security policy instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: Describe the problem. Include the text that the watch shows, for example the sync status line.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: Describe what you expected Meeting Alarm to do.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Add a meeting 5 minutes from now in the "Work" calendar.
+        2. Open Meeting Alarm on the watch.
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: Meeting Alarm version
+      placeholder: 1.2.0
+    validations:
+      required: true
+  - type: dropdown
+    id: phone
+    attributes:
+      label: Phone
+      options:
+        - iPhone
+        - Android
+    validations:
+      required: true
+  - type: input
+    id: pebble-app-version
+    attributes:
+      label: Pebble app version
+      placeholder: 1.0.0
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Optional. Output of `pebble logs --phone <phone-ip>` while you reproduce the problem. Remove meeting titles and calendar names first.
+      render: text
