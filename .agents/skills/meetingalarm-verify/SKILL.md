@@ -52,7 +52,7 @@ One action, then one wait or screenshot, then the next action. `wait` reads only
 ```bash
 $H shot 01-main                 # main screen
 $H press select 1000            # long press Select: test alarm
-$H shot 02-test-alarm           # coral screen, "starts in 1 min", "Test alarm"; action bar zz on Up, ✕ on Select and Down
+$H shot 02-test-alarm           # dark screen, blue ring, "starts in 1 min", "Test alarm"; action bar zz on Up, ✕ on Select and Down
 $H press down                   # dismiss
 $H shot 03-after-dismiss        # back on the main screen
 ```
@@ -106,14 +106,14 @@ Screens (read them in the screenshot; colours come from `src/c/theme.h`):
 | Screen | What it shows |
 | ------ | ------------- |
 | Main list | Status bar clock; a header per day (`TODAY`, `TOMORROW · SAT`, then the weekday); per meeting a bell, the start time in large numerals, a pill "in 25 min" / "in 1 h 55" within 24 h, the title, "Alarm 12:59 · 1 min before"; footer "✓ Synced <time>", "! <error>" or "Not synced yet" |
-| Sync running | Footer "Syncing with phone…" with a short bar moving along its top edge |
+| Sync running | Footer "Syncing with phone…" with a short bar moving along its top edge (also at once when a refresh wakeup fires with the main screen open) |
 | Empty plan | Calendar icon in a blue disc, "No meetings ahead", "Next check with your calendar at <time>" |
 | Off | Slashed bell in a grey disc, "Alarms are off", "Turn them on in the Pebble app settings", bottom hint "Hold Down: vibrations" |
-| Alarm, before the start | Coral fill, black text: clock, pulsing bell, start time, "starts in 1 min", title (test alarm: "<pattern> · up to <limit>"); action bar zz on Up when Up snoozes, ✕ on Select and Down |
-| Alarm, at the start | Red-pink fill, white text, "starting now", no zz (Up dismisses) |
-| Snooze refused | "Can't snooze: another alarm is due" in place of "starts in", no zz |
+| Alarm, before the start | Black background, white text: clock, white bell on a navy disc in pulsing blue rings, start time, "starts in 1 min" in blue, title (test alarm: "<pattern> · up to <limit>" in grey); navy action bar with a white zz on Up while Up snoozes (until 30 s before the start), white ✕ on Select and Down |
+| Alarm, at the start | Same layout, rings and "starting now" in pink-red, no zz (Up dismisses) |
+| Snooze refused | "Can't snooze: another alarm is due" in orange in place of "starts in", no zz |
 | Snoozed | Navy fill, zz badge, "Snoozed", "rings again at", the time, the title; 1.5 s, then the same exit as a dismiss |
-| Missed | Grey fill, slashed bell, "Missed", the title, "started <time>", hint "Any button: close" |
+| Missed | Black background, slashed bell on a navy disc, "Missed" in orange, the title, "started <time>", hint "Any button: close" |
 | Vibrations | Per pattern the name (a check on the one in use), the round length ("15.1 s", "Saving…" while the phone answers) and a rhythm bar |
 | Launcher glance | "in 25 min · <title>"; 24 h or more ahead "<weekday> <time> · <title>"; "No meetings"; "Alarms off" |
 
