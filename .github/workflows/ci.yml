@@ -79,11 +79,11 @@ jobs:
           before_green=false
           if green_run "$BEFORE"; then
             before_green=true
-          # A release commit (subject `chore(release):`) has no run of its
-          # own: release.yml pushes it with GITHUB_TOKEN, which starts no
-          # workflow. It changes only the package.json version, and
-          # release.yml built and checked it, so a green run of its first
-          # parent counts for it.
+          # A release commit (subject `chore(release):`) changes only the
+          # package.json version, and release.yml built and checked it. Its
+          # own run may not have ended yet when the next merge lands, and
+          # older release commits, pushed with GITHUB_TOKEN, have no run at
+          # all. So a green run of its first parent counts for it.
           elif release=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${BEFORE}" \
             --jq 'select(.commit.message | startswith("chore(release):")) | .parents[0].sha') &&
             [[ -n "$release" ]] && green_run "$release"; then
@@ -251,3 +251,6 @@ jobs:
       contents: write
       id-token: write
     uses: ./.github/workflows/release.yml
+    # The `release` environment secret RELEASE_DEPLOY_KEY reaches the called
+    # workflow only with `inherit`. Without it the push of main is refused.
+    secrets: inherit

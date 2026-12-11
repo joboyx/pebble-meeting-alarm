@@ -5,7 +5,8 @@
  * main; its `release` job calls release.yml only after the checks passed on a
  * main push, and only while that commit is still the tip of main. These tests
  * fail when a check job leaves the gate, when a check job sets
- * continue-on-error, or when release.yml gets a trigger of its own.
+ * continue-on-error, when release.yml gets a trigger of its own, or when the
+ * release push loses the deploy key that the main ruleset lets through.
  */
 
 const test = require('node:test');
@@ -149,6 +150,23 @@ test('ci.yml counts a green run of a release commit parent for the docs-only ski
   assert.ok(tagRelease.includes('commit -m "chore(release): v${version}"'));
   assert.ok(tested.includes('select(.commit.message | startswith("chore(release):")) | .parents[0].sha'));
   assert.match(tested, /green_run "\$release"; then\n\s*.*\n\s*before_green=true/);
+});
+
+test('ci.yml passes the release secrets to the called release.yml', () => {
+  // Without `inherit` the called job reads an empty RELEASE_DEPLOY_KEY, and
+  // the main ruleset refuses its push (GH013).
+  assert.match(ciJobs.get('release'), /^ {4}secrets: inherit$/m);
+});
+
+test('release.yml pushes with the release deploy key from the main-only release environment', () => {
+  const release = releaseJobs.get('release');
+
+  assert.match(release, /^ {4}environment: release$/m);
+  assert.match(release, /^ {10}ssh-key: \$\{\{ secrets\.RELEASE_DEPLOY_KEY \}\}$/m);
+  // The push is the persisted checkout credential: no other remote or token.
+  assert.ok(release.includes('run: git push --atomic origin HEAD:main "v${VERSION}"'));
+  // Only the job that pushes gets the key.
+  assert.ok(!releaseJobs.get('publish').includes('RELEASE_DEPLOY_KEY'));
 });
 
 test('release.yml has no trigger of its own', () => {
