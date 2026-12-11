@@ -207,6 +207,8 @@ static void prv_refresh(void) {
             (long)refresh_time);
   }
   sync_start();
+  // With the main screen open, its footer shows the sync bar at once.
+  main_window_refresh();
 }
 
 static void prv_wakeup(WakeupId id, int32_t cookie) {
