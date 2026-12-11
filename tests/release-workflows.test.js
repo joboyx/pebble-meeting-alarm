@@ -83,7 +83,26 @@ function topLevelBlock(workflow, key) {
   return block;
 }
 
+/**
+ * Reads the trimmed lines of a job's `permissions:` block.
+ *
+ * @param {string} body The job body.
+ * @returns {string[]} The permission lines, for example `contents: read`.
+ */
+function jobPermissions(body) {
+  const lines = body.split('\n');
+  const start = lines.findIndex((line) => /^ {4}permissions:$/.test(line));
+  assert.notEqual(start, -1, 'job must declare permissions');
+  const block = [];
+  for (const line of lines.slice(start + 1)) {
+    if (!line.startsWith('      ')) break;
+    block.push(line.trim());
+  }
+  return block;
+}
+
 const ciJobs = jobs(CI_YML);
+const releaseJobs = jobs(RELEASE_YML);
 const checkJobs = [...ciJobs.keys()].filter((name) => !RELEASE_JOBS.includes(name));
 
 test('ci.yml runs the repo gate in its checks job', () => {
@@ -149,6 +168,48 @@ test('release.yml pushes only after the .pbw check, then publishes meeting-alarm
   assert.ok(!at.includes(-1), `missing step: ${order[at.indexOf(-1)]}`);
   assert.deepEqual([...at].sort((a, b) => a - b), at);
   assert.ok(!RELEASE_YML.includes('--draft'));
+});
+
+test('release.yml publishes to the store only after a release and only when PEBBLE_PUBLISH is true', () => {
+  const publish = releaseJobs.get('publish');
+
+  assert.deepEqual([...releaseJobs.keys()], ['release', 'publish']);
+  assert.deepEqual(needs(publish), ['release']);
+  assert.match(publish, /^ {4}if: needs\.release\.outputs\.version != '' && vars\.PEBBLE_PUBLISH == 'true'$/m);
+  assert.match(releaseJobs.get('release'), /^ {6}version: \$\{\{ steps\.tag\.outputs\.version \}\}$/m);
+});
+
+test('the store publish job gets only a read token and an OIDC token', () => {
+  assert.deepEqual(jobPermissions(releaseJobs.get('publish')), ['contents: read', 'id-token: write']);
+  assert.deepEqual(jobPermissions(releaseJobs.get('release')), ['contents: write']);
+  // A called job never gets more than its caller job: the caller grants both.
+  assert.deepEqual(jobPermissions(ciJobs.get('release')), ['contents: write', 'id-token: write']);
+});
+
+test('the store publish job uploads the released .pbw of this repo and never creates a store app', () => {
+  const publish = releaseJobs.get('publish');
+
+  assert.match(publish, /^ {10}ref: v\$\{\{ needs\.release\.outputs\.version \}\}$/m);
+  assert.ok(publish.includes('gh release download "v${VERSION}" --pattern meeting-alarm.pbw'));
+  assert.ok(publish.includes('pebble publish --non-interactive --is-published'));
+  assert.ok(publish.includes('--pbw "$RUNNER_TEMP/store/meeting-alarm.pbw"'));
+  assert.ok(publish.includes('--source https://github.com/joboyx/pebble-meeting-alarm \\'));
+  assert.ok(publish.includes('--screenshots docs/store/emery_*.png --replace-screenshots'));
+  // Without --description, pebble publish refuses to create a new store app.
+  assert.ok(!publish.includes('--description'));
+});
+
+test('docs/store holds the store screenshots that the publish job uploads', () => {
+  // pebble publish reads the platform from the file name up to the first `_`.
+  const shots = fs.readdirSync(path.join(__dirname, '..', 'docs', 'store')).filter((name) => /^emery_.*\.png$/.test(name));
+
+  assert.deepEqual(shots, [
+    'emery_1-main.png',
+    'emery_2-alarm.png',
+    'emery_3-vibrations.png',
+    'emery_4-glance.png',
+    'emery_5-off.png'
+  ]);
 });
 
 test('ci.yml and release.yml are the only workflows, so no push or tag starts a release', () => {

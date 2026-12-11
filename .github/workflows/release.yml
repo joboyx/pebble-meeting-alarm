@@ -20,6 +20,10 @@
 # main has no branch protection or ruleset that blocks this push, so a
 # GITHUB_TOKEN push to main works. A ruleset on main needs a deploy key as
 # its bypass actor and a push with that key instead.
+#
+# Store: the `publish` job uploads the new release to the Pebble App Store.
+# It is off until the repository variable PEBBLE_PUBLISH is `true`. The
+# one-time setup is in docs/store/README.md.
 name: release
 
 on:
@@ -35,6 +39,8 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: write
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
@@ -136,3 +142,62 @@ jobs:
         run: |
           gh release create "v${VERSION}" dist-release/meeting-alarm.pbw \
             --verify-tag --title "v${VERSION}" --notes-file "$RELEASE_NOTES"
+
+  # Uploads the GitHub Release that `release` published to the Pebble App
+  # Store. It runs only when `release` made a release and the repository
+  # variable PEBBLE_PUBLISH is `true`.
+  #
+  # Auth: pebble publish asks GitHub for an OIDC token (id-token: write) with
+  # the store API as its audience, and sends it as the bearer token. The store
+  # accepts it only after the maintainer registered this repository and
+  # workflow as a trusted publisher (docs/store/README.md). No secret is
+  # stored in the repository.
+  #
+  # The app must already exist in the store (the first upload is by hand).
+  # With no store app for this UUID, `pebble publish --non-interactive` fails
+  # because no --description is given, so this job never creates a new app.
+  #
+  # The job uploads the same .pbw that the GitHub Release holds, so the store
+  # and GitHub ship one build. The screenshots in docs/store/ replace the
+  # store screenshots each time. A failed upload leaves the GitHub Release as
+  # it is: re-run this failed job.
+  publish:
+    needs: release
+    if: needs.release.outputs.version != '' && vars.PEBBLE_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      VERSION: ${{ needs.release.outputs.version }}
+    steps:
+      # The tag: pebble publish reads the version from its package.json.
+      - uses: actions/checkout@v7
+        with:
+          ref: v${{ needs.release.outputs.version }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - uses: ./.github/actions/pebble-sdk
+
+      # The release notes for the store are the GitHub Release notes without
+      # the line about the .pbw: store users install from the store.
+      - name: Download the release
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/store"
+          gh release download "v${VERSION}" --pattern meeting-alarm.pbw --dir "$RUNNER_TEMP/store"
+          gh release view "v${VERSION}" --json body --jq .body \
+            | awk '!/^Install: open meeting-alarm\.pbw/' >"$RUNNER_TEMP/store/release-notes.md"
+          cat "$RUNNER_TEMP/store/release-notes.md"
+
+      - name: Publish to the Pebble App Store
+        run: |
+          set -euo pipefail
+          pebble publish --non-interactive --is-published \
+            --pbw "$RUNNER_TEMP/store/meeting-alarm.pbw" \
+            --source https://github.com/joboyx/pebble-meeting-alarm \
+            --release-notes "$(cat "$RUNNER_TEMP/store/release-notes.md")" \
+            --screenshots docs/store/emery_*.png --replace-screenshots
