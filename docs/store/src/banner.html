@@ -1,0 +1,31 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&display=block" rel="stylesheet">
+<style>
+  html, body { margin: 0; width: 720px; height: 320px; overflow: hidden; }
+  body {
+    background: radial-gradient(120% 140% at 100% 50%, #2a1a12 0%, #1B1A19 55%);
+    font-family: Barlow, sans-serif; color: #fff;
+    display: grid; grid-template-columns: 1fr 236px; align-items: center;
+    padding: 0 48px; box-sizing: border-box; column-gap: 32px;
+  }
+  .mark { display: flex; align-items: center; gap: 18px; }
+  .mark img { width: 72px; height: 72px; }
+  h1 { margin: 0; font-weight: 600; font-size: 50px; line-height: 1; letter-spacing: 0.5px; }
+  p { margin: 22px 0 0; font-size: 25px; line-height: 1.25; color: #E8E2DE; font-weight: 400; max-width: 360px; }
+  .meta { margin-top: 14px; font-size: 16px; color: #FF7A40; font-weight: 500; letter-spacing: 0.6px; text-transform: uppercase; }
+  .watch {
+    justify-self: end; width: 220px; height: 250px; box-sizing: border-box; padding: 11px 10px;
+    background: #0E0E0E; border-radius: 26px; border: 2px solid #3a3634;
+    box-shadow: 0 10px 30px rgba(0,0,0,.45);
+  }
+  .watch img { display: block; width: 200px; height: 228px; border-radius: 4px; image-rendering: pixelated; }
+</style></head>
+<body>
+  <div>
+    <div class="mark"><img src="icon.svg" alt=""><h1>Meeting Alarm</h1></div>
+    <p>Your Pebble rings 1 minute before every meeting.</p>
+    <div class="meta">Pebble Time 2 · no network access</div>
+  </div>
+  <div class="watch"><img src="../emery_1-main.png" alt=""></div>
+</body></html>
