@@ -1,6 +1,6 @@
 # Repository Guidelines
 
-Meeting Alarm: a Pebble C watchapp plus PebbleKit JS, one platform: `emery` (Pebble Time 2). Private repo.
+Meeting Alarm: a Pebble C watchapp plus PebbleKit JS, one platform: `emery` (Pebble Time 2). MIT licensed; contributor rules in `CONTRIBUTING.md`.
 
 ## Layout
 
@@ -54,7 +54,7 @@ Drive and prove a change on the emulator with the `meetingalarm-verify` skill an
 - No fake calendar data outside `tests/`. The emulator's sample events are emulator data: label them so in any proof.
 - One `emery` emulator per user: a second one writes the same flash file. Do not start one beside an emulator another session runs.
 - Made-up names only in tests, fixtures, docs, code comments and commit messages: calendars `Work`, `Home`, `Team`; meetings `Budget review`, `Team standup`; accounts `user@example.com`. Never copy a real person, employer, account or calendar entry from the phone, a log or a screenshot into the repo.
-- The leak gate guards this repo: the `pre-commit`, `commit-msg` and `pre-push` hooks in `.git/hooks` check each commit and push against a private denylist. Keep them on: no `--no-verify`, no edits to the hooks. A hit is a stop: fix the text, never the pattern. Full-history scan by hand (needs Docker for gitleaks; exit 0 is clean): `"$DOTFILES/ai/common/skills/my-leak-gate/scan-repo.sh" .`. A new clone gets the hooks from `install-hooks.sh <repo> <commit-email>` in the same folder.
+- A maintainer-side leak gate may check commits and pushes through the `pre-commit`, `commit-msg` and `pre-push` hooks in `.git/hooks`. When hooks are installed, keep them on: no `--no-verify`, no edits to the hooks. A hook hit is a stop: fix the text, never the hook.
 
 ## Skills
 

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144" width="144" height="144">
+  <!-- Store icon: a minimal calendar page with six squares, one in the blue accent (the meeting), and alarm waves on both sides. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#13141d"/>
+      <stop offset="1" stop-color="#0c0d13"/>
+    </linearGradient>
+  </defs>
+  <rect width="144" height="144" rx="32" fill="url(#tile)"/>
+  <rect x="0.75" y="0.75" width="142.5" height="142.5" rx="31.25" fill="none" stroke="#262838" stroke-width="1.5"/>
+  <!-- page: outer 80 x 68 (x 32-112, y 42-110); header band y 42-62 -->
+  <rect x="32" y="42" width="80" height="68" rx="14" fill="#d6daef"/>
+  <rect x="40" y="62" width="64" height="40" rx="6" fill="#0c0d13"/>
+  <!-- binder rings, sticking up through the header -->
+  <rect x="48" y="33" width="8" height="19" rx="4" fill="#d6daef" stroke="#0c0d13" stroke-width="4"/>
+  <rect x="88" y="33" width="8" height="19" rx="4" fill="#d6daef" stroke="#0c0d13" stroke-width="4"/>
+  <!-- 3 x 2 squares -->
+    <rect x="49" y="68" width="10" height="10" rx="1" fill="#d6daef"/>
+    <rect x="67" y="68" width="10" height="10" rx="1" fill="#d6daef"/>
+    <rect x="85" y="68" width="10" height="10" rx="1" fill="#7aa2f7"/>
+    <rect x="49" y="86" width="10" height="10" rx="1" fill="#d6daef"/>
+    <rect x="67" y="86" width="10" height="10" rx="1" fill="#d6daef"/>
+    <rect x="85" y="86" width="10" height="10" rx="1" fill="#d6daef"/>
+  <!-- alarm waves, two arcs per side, centred on the page (72, 76) -->
+  <g fill="none" stroke="#7aa2f7" stroke-width="6" stroke-linecap="round">
+    <path d="M23.8 56.5 A52 52 0 0 0 23.8 95.5"/>
+    <path d="M120.2 56.5 A52 52 0 0 1 120.2 95.5"/>
+    <path d="M12.7 52 A64 64 0 0 0 12.7 100"/>
+    <path d="M131.3 52 A64 64 0 0 1 131.3 100"/>
+  </g>
+</svg>

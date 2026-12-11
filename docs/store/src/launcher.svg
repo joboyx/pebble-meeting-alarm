@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 25 25" width="25" height="25" shape-rendering="crispEdges">
+  <!-- Launcher icon: one-colour pixel silhouette (the watch tints it). Wide page, 2 px outline, solid header,
+       two rings, 3 x 2 squares of 2 px with 1 px gaps, two 1 px waves each side. Symmetric about x = 11.5. -->
+  <g fill="#000000">
+    <rect x="7" y="5" width="2" height="2"/>
+    <rect x="15" y="5" width="2" height="2"/>
+    <rect x="5" y="7" width="14" height="1"/>
+    <rect x="4" y="8" width="16" height="2"/>
+    <rect x="4" y="10" width="2" height="9"/>
+    <rect x="18" y="10" width="2" height="9"/>
+    <rect x="4" y="19" width="16" height="1"/>
+    <rect x="5" y="20" width="14" height="1"/>
+    <rect x="8" y="12" width="2" height="2"/>
+    <rect x="11" y="12" width="2" height="2"/>
+    <rect x="14" y="12" width="2" height="2"/>
+    <rect x="8" y="15" width="2" height="2"/>
+    <rect x="11" y="15" width="2" height="2"/>
+    <rect x="14" y="15" width="2" height="2"/>
+    <rect x="2" y="11" width="1" height="6"/>
+    <rect x="21" y="11" width="1" height="6"/>
+    <rect x="0" y="10" width="1" height="8"/>
+    <rect x="1" y="8" width="1" height="2"/>
+    <rect x="1" y="18" width="1" height="2"/>
+    <rect x="23" y="10" width="1" height="8"/>
+    <rect x="22" y="8" width="1" height="2"/>
+    <rect x="22" y="18" width="1" height="2"/>
+  </g>
+</svg>

@@ -18,12 +18,13 @@ Preconditions:
 
 - Baseline from [README.md](./README.md), with a `Sync: committed` line.
 
-- **Open the launcher.** Run `$H press back` (to the watchface), `$H press select`, then `$H shot launcher`. Scroll with `$H press down` and `$H shot launcher-<n>` until the Meeting Alarm entry is selected.
+- **Open the launcher.** Run `$H press back` (to the watchface), `$H press select`, then `$H shot launcher`. Scroll with `$H press down` and `$H shot launcher-<n>` until the Meeting Alarm entry is selected. On an emulator with only this app installed, Meeting Alarm is the first entry and is selected at once.
+- **Launcher icon.** The entry shows the calendar page with alarm waves from `resources/images/launcher-icon-25.png` at its left, selected or not. The launcher draws the shape in its own colour (gray on 2026-12-11), not in the PNG's colour.
 - **Next alarm.** The selected entry shows "Next <when> <title>" with the first row of the main screen (emulator sample data).
 - **Alarms off.** Turn alarms off with the settings recipe ([../SKILL.md](../SKILL.md) step 5) and wait for `Sync: alarms off; every wakeup cancelled`. Open the launcher as above: the entry shows "Alarms off". Turn alarms on again afterwards.
 - **Proof.** The launcher screenshot next to the main-screen screenshot.
 
 ## Gotchas
 
-- Not driven yet. Fix the scroll count in this file after the first run.
+- 2026-12-11: the open recipe and the icon check ran on the emulator. The glance text of the selected entry scrolls, so a screenshot can show only part of it ("t 12:00 AM Design review"). Take a second shot to read the start.
 - Back from the app goes to the watchface, not to the launcher.

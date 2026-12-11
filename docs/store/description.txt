@@ -1,0 +1,14 @@
+Meeting Alarm rings your Pebble Time 2 one minute before each meeting in your calendar. A full-screen alarm shows the meeting, and the watch vibrates until you press a button or the ring time ends. Press Up to snooze to the meeting start.
+
+How to use:
+1. Install Meeting Alarm, open it on the watch, and allow calendar access when asked.
+2. In the Pebble app, open the Meeting Alarm settings.
+3. Pick the calendars that ring and press Save. "Save and test on watch" lets you feel the alarm.
+
+Settings: lead time, skip all-day events, 5 vibration patterns, ring length, pause, backlight, snooze, active hours and sync intervals, and an on/off switch. A live preview shows your next alarms. On the watch, hold Down to feel and pick a vibration. The launcher shows your next meeting.
+
+Privacy: No network access. Your calendar stays on your phone and watch. Meeting Alarm reads only the calendars that you allow in the Pebble app.
+
+Limits: Pebble Time 2 only. When it syncs, the app shows on the watch for a few seconds. Up to 6 alarms between syncs. No sound, and no vibration strength setting.
+
+Source code (MIT license): https://github.com/joboyx/pebble-meeting-alarm

@@ -1,0 +1,7 @@
+# Normalize line endings to LF in the repository and in every checkout.
+* text=auto eol=lf
+
+# Binary files: no line-ending conversion, no text diff.
+*.png binary
+*.gif binary
+*.pbw binary

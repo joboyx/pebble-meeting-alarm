@@ -7,6 +7,8 @@ node_modules/
 # Written by scripts/build-settings-page.js during `pebble build`.
 src/pkjs/settings_page.js
 .DS_Store
+# Local git worktrees.
+.worktrees/
 
 # Agent harness files: always committed.
 !AGENTS.md
