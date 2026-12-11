@@ -1,0 +1,250 @@
+# Checks for every ready pull request and every push to main, then the release
+# of a green main commit.
+#
+# Jobs:
+# - `tested` (main push only): proves whether a green pull request run already
+#   tested the exact files of this commit. Read its comment for the proof.
+# - `checks`: one job that sets up once and runs the repo gate, `npm run
+#   check` (node tests, C host tests, `pebble build`). It runs on a pull
+#   request that is not a draft, and on a main push that `tested` could not
+#   prove.
+# - `release-gate` and `release` (main push only): release the commit when the
+#   checks passed (or were proven) and it is still the tip of main. `release`
+#   calls release.yml, which bumps the version, tags, builds and publishes the
+#   .pbw.
+#
+# Minutes: a private repo pays for every job, and each job is rounded up to a
+# whole minute. So the checks share one job, and the Pebble SDK comes from the
+# cache (.github/actions/pebble-sdk). Draft pull requests run nothing: mark
+# the pull request ready to run the checks. Every job runs on ubuntu-latest,
+# the cheapest runner for a private repo.
+# Guard tests: tests/release-workflows.test.js.
+name: ci
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One run per ref. A new push to a pull request cancels its older run. Runs
+# on main are never cancelled in progress: a run that is part way through a
+# release must finish.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # The proof: a green pull request run uploads an artifact named
+  # `ci-tested-tree-<tree>`, where <tree> is the git tree id of the commit it
+  # tested (the pull request merged into its base). A git tree id is the hash
+  # of every file path and file content, so the same id means the same files.
+  # This job reads the tree id of the pushed commit and looks for that
+  # artifact from a run that ended in success. Found: the checks already
+  # passed on these exact files, and `checks` is skipped. Not found, or any
+  # API call fails: `proven` is false and `checks` runs. It fails open to
+  # testing, never to skipping.
+  #
+  # `before_green` is true only when a `ci` push run of the commit before the
+  # push ended in success, or, when that commit is a release commit, a run
+  # of its first parent. The docs-only skip of a main push needs it: a docs
+  # change on top of a red or never-checked main commit must not release
+  # that commit's code unchecked.
+  tested:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      proven: ${{ steps.proof.outputs.proven }}
+      before_green: ${{ steps.proof.outputs.before_green }}
+    steps:
+      - id: proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -uo pipefail
+          # Succeeds when a `ci` push run of commit $1 ended in success.
+          green_run() {
+            local green
+            green=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=$1&event=push&status=success" \
+              --jq .total_count) && ((green > 0))
+          }
+          before_green=false
+          if green_run "$BEFORE"; then
+            before_green=true
+          # A release commit (subject `chore(release):`) has no run of its
+          # own: release.yml pushes it with GITHUB_TOKEN, which starts no
+          # workflow. It changes only the package.json version, and
+          # release.yml built and checked it, so a green run of its first
+          # parent counts for it.
+          elif release=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${BEFORE}" \
+            --jq 'select(.commit.message | startswith("chore(release):")) | .parents[0].sha') &&
+            [[ -n "$release" ]] && green_run "$release"; then
+            echo "the commit before the push is a release commit; its parent ${release} has a green ci run"
+            before_green=true
+          fi
+          echo "before_green=${before_green}" >>"$GITHUB_OUTPUT"
+          proven=false
+          if tree=$(gh api "repos/${GITHUB_REPOSITORY}/git/commits/${GITHUB_SHA}" --jq .tree.sha) &&
+            runs=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=ci-tested-tree-${tree}" \
+              --jq '[.artifacts[].workflow_run.id] | unique | .[]'); then
+            for run in $runs; do
+              if [[ "$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run}" --jq .conclusion)" == success ]]; then
+                echo "proven: run ${run} passed on tree ${tree}; skip the checks"
+                proven=true
+                break
+              fi
+            done
+            [[ "$proven" == true ]] || echo "not proven: no green run tested tree ${tree}; run the checks"
+          else
+            echo "::warning::could not read the tested-tree proof; run the checks"
+          fi
+          echo "proven=${proven}" >>"$GITHUB_OUTPUT"
+
+  checks:
+    needs: tested
+    # !cancelled(): run although `tested` is skipped (pull request) or failed
+    # (fail open to testing).
+    if: >-
+      !cancelled() && (
+        (github.event_name == 'pull_request' && !github.event.pull_request.draft) ||
+        (github.event_name == 'push' && needs.tested.outputs.proven != 'true')
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # Depth 2: on a pull request HEAD is the merge into the base, and
+      # HEAD^1 is the base commit that the docs-only check compares with.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      # Ends the job green with no checks when every changed file is a doc: a
+      # Markdown file (AGENTS.md included) or a file under docs/. A file in a
+      # test, tests, fixtures, testdata or e2e folder, or under a skill's
+      # scripts/ folder, is code even when it is Markdown: tests and tools
+      # read it. Any other file is code. Pull request: the merge commit
+      # against its base. Main push: the pushed commit against the commit
+      # before the push, and only when that commit (or, for a release
+      # commit, its parent) has a green `ci` push run (`tested`). When the before commit is not green or cannot be
+      # read (a new branch, a force push), it runs every check.
+      # --no-renames lists both sides of a rename.
+      - id: scope
+        name: Skip a docs-only change
+        env:
+          BEFORE: ${{ github.event.before }}
+          BEFORE_GREEN: ${{ needs.tested.outputs.before_green }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            base=HEAD^1
+          elif [[ "$BEFORE_GREEN" == true ]] && git fetch --no-tags --depth=1 origin "$BEFORE"; then
+            base=$BEFORE
+          else
+            echo "the commit before the push has no green ci run or cannot be read; run every check"
+            echo "docs_only=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # A failed diff stops the step (set -e), so it never reads as docs-only.
+          changed=$(git diff --no-renames --name-only "$base" HEAD)
+          docs_only=false
+          if [[ -n "$changed" ]]; then
+            docs_only=true
+            while IFS= read -r path; do
+              doc=false
+              # The leading / lets */test/* also match a top-level test/.
+              case "/$path" in
+                */test/* | */tests/* | */fixtures/* | */testdata/* | */e2e/* | \
+                  /.agents/skills/*/scripts/* | /.claude/skills/*/scripts/*) ;;
+                *.md | /docs/*) doc=true ;;
+              esac
+              if [[ "$doc" == false ]]; then
+                echo "code change: $path"
+                docs_only=false
+                break
+              fi
+            done <<<"$changed"
+          fi
+          [[ "$docs_only" == false ]] || echo "docs-only change; skip every check"
+          echo "docs_only=${docs_only}" >>"$GITHUB_OUTPUT"
+
+      # No npm cache: the repo has no dependencies and no lockfile.
+      - if: steps.scope.outputs.docs_only != 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - if: steps.scope.outputs.docs_only != 'true'
+        uses: ./.github/actions/pebble-sdk
+
+      # The repo gate, the same command as locally.
+      - name: Gate
+        if: steps.scope.outputs.docs_only != 'true'
+        run: npm run check
+
+      # The proof that `tested` reads on the main push after the merge. Only a
+      # pull request run that ran every check writes it.
+      - name: Record the tested tree
+        id: tree
+        if: github.event_name == 'pull_request' && steps.scope.outputs.docs_only != 'true'
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "$GITHUB_SHA $tree" >"$RUNNER_TEMP/tested-tree.txt"
+          echo "tree=${tree}" >>"$GITHUB_OUTPUT"
+      - if: steps.tree.outputs.tree != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-tested-tree-${{ steps.tree.outputs.tree }}
+          path: ${{ runner.temp }}/tested-tree.txt
+          # A rerun of the run uploads the same artifact name again.
+          overwrite: true
+          retention-days: 30
+
+  # Release a main push only after the checks passed, or `tested` proved that
+  # they passed on the same files, and only while that commit is still the tip
+  # of main. When a newer merge landed during the checks, this run skips the
+  # release and the newer merge's run releases when its checks pass.
+  release-gate:
+    needs: [tested, checks]
+    if: >-
+      !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && (
+        needs.checks.result == 'success' ||
+        (needs.checks.result == 'skipped' && needs.tested.outputs.proven == 'true')
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      current: ${{ steps.tip.outputs.current }}
+    steps:
+      - id: tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tip=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)
+          if [[ "$tip" == "$GITHUB_SHA" ]]; then
+            echo "current=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "skip: main moved from $GITHUB_SHA to $tip; the newer run releases"
+            echo "current=false" >>"$GITHUB_OUTPUT"
+          fi
+
+  # The called workflow's job asks for contents: write, so this caller job
+  # must grant it: a called job can never get more than its caller job has.
+  # !cancelled(): with no status check, a job is skipped when any job up its
+  # needs chain was skipped, and `checks` is skipped on a proven main push.
+  # A job that calls a reusable workflow cannot set timeout-minutes; the job
+  # of release.yml sets it.
+  release:
+    needs: release-gate
+    if: ${{ !cancelled() && needs.release-gate.outputs.current == 'true' }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml

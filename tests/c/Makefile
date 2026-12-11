@@ -1,0 +1,20 @@
+# Host unit tests for the pure C modules: compiled with the system C compiler
+# against the real src/c files, no Pebble SDK. Run from the repo root with
+# `npm run test:c`, or `make -C tests/c`.
+
+CC ?= cc
+CFLAGS ?= -std=c11 -Wall -Wextra -Werror -O0 -g
+SRC := ../../src/c
+OUT := build
+
+.PHONY: test clean
+
+test: $(OUT)/plan_test
+	./$(OUT)/plan_test
+
+$(OUT)/plan_test: plan_test.c $(SRC)/plan.c $(SRC)/plan.h
+	@mkdir -p $(OUT)
+	$(CC) $(CFLAGS) -I$(SRC) -o $@ plan_test.c $(SRC)/plan.c
+
+clean:
+	rm -rf $(OUT)

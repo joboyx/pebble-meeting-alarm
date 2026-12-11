@@ -1,0 +1,47 @@
+{
+  "name": "meeting-alarm",
+  "author": "joboyx",
+  "version": "1.0.0",
+  "keywords": [
+    "pebble-app",
+    "calendar",
+    "alarm"
+  ],
+  "private": true,
+  "dependencies": {},
+  "scripts": {
+    "test": "node --test",
+    "test:c": "make -C tests/c",
+    "check": "npm test && npm run test:c && pebble build"
+  },
+  "pebble": {
+    "displayName": "Meeting Alarm",
+    "uuid": "cee30143-353c-4fad-b638-7378700117a3",
+    "sdkVersion": "3",
+    "enableMultiJS": true,
+    "projectType": "native",
+    "targetPlatforms": [
+      "emery"
+    ],
+    "watchapp": {
+      "watchface": false
+    },
+    "usesPermissions": [
+      "Calendar"
+    ],
+    "messageKeys": [
+      "REQUEST_SYNC",
+      "ALARM_INDEX",
+      "ALARM_TIME",
+      "MEETING_START",
+      "TITLE",
+      "SYNC_DONE",
+      "ALARM_COUNT",
+      "REFRESH_TIME",
+      "SYNC_ERROR"
+    ],
+    "resources": {
+      "media": []
+    }
+  }
+}

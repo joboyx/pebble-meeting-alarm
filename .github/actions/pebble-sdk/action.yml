@@ -1,0 +1,62 @@
+# Puts `pebble` on PATH with the pinned Pebble SDK active, for `pebble build`.
+# Used by the `checks` job of ci.yml and by release.yml.
+#
+# The emulator is not installed: CI only builds. The SDK install needs node
+# and npm on PATH (it runs `npm install` for its JS tooling), so run
+# actions/setup-node before this action.
+#
+# Cache: pebble-tool, the SDK and its toolchain (about 700 MB unpacked) come
+# from one actions/cache entry. The SDK's Python venv points at the
+# interpreter that pebble-tool runs on (the image's system python3), so the
+# key holds the runner image (ImageOS). A change of either pin below starts a
+# new entry.
+name: Pebble SDK
+description: Install pebble-tool and the Pebble SDK, from the cache when it holds them.
+
+runs:
+  using: composite
+  steps:
+    # The pins. ImageOS (for example ubuntu24) is a runner variable, so the
+    # cache key reads it from this step's output.
+    - id: pins
+      name: Pins
+      shell: bash
+      run: |
+        tool=5.3.3
+        sdk=4.44
+        {
+          echo "PEBBLE_TOOL_VERSION=${tool}"
+          echo "PEBBLE_SDK_VERSION=${sdk}"
+          echo "UV_TOOL_DIR=$HOME/.local/share/uv/tools"
+          echo "UV_TOOL_BIN_DIR=$HOME/.local/bin"
+        } >>"$GITHUB_ENV"
+        echo "$HOME/.local/bin" >>"$GITHUB_PATH"
+        echo "key=pebble-${ImageOS}-${RUNNER_ARCH}-tool${tool}-sdk${sdk}" >>"$GITHUB_OUTPUT"
+
+    - id: cache
+      uses: actions/cache@v6
+      with:
+        path: |
+          ~/.local/share/pebble-sdk
+          ~/.local/share/uv/tools/pebble-tool
+          ~/.local/bin/pebble
+        key: ${{ steps.pins.outputs.key }}
+
+    # setup-uv publishes no moving major tag: pin a full version. Its own
+    # cache is off: the cache above holds everything uv installs here.
+    - if: steps.cache.outputs.cache-hit != 'true'
+      uses: astral-sh/setup-uv@v10.3.3
+      with:
+        enable-cache: false
+
+    - name: Install pebble-tool and the SDK
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        uv tool install "pebble-tool==${PEBBLE_TOOL_VERSION}"
+        pebble sdk install "${PEBBLE_SDK_VERSION}"
+
+    - name: Show the SDK
+      shell: bash
+      run: pebble sdk list

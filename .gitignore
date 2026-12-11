@@ -1,0 +1,14 @@
+build/
+node_modules/
+.lock-waf*
+.waf*
+*.pbw
+*.pyc
+.DS_Store
+
+# Agent harness files: always committed.
+!AGENTS.md
+!.agents/
+!.claude/
+.claude/settings.local.json
+.claude/worktrees/
