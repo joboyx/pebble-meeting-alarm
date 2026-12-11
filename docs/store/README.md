@@ -22,23 +22,23 @@ Assets and setup for the Meeting Alarm listing in the [Pebble App Store](https:/
 
 The screenshots come from the `emery` emulator. The meetings in them are the SDK's emulator sample data.
 
-`pebble publish` reads the platform of a screenshot from its file name, up to the first `_`. Keep the `emery_` prefix.
-
 To replace the icon, replace every file that shows it: `src/icon.svg`, `icon-small-80.png`, `icon-large-144.png`, `banner-720x320.png` (from `src/banner.html`), `src/launcher.svg`, `resources/images/launcher-icon-25.png` and `emery_4-glance.png` (the launcher shows the icon). The watch launcher draws the launcher icon as a gray shape, so the icon must read as a one-color silhouette at 25 px.
 
 ## Publish from CI
 
 The `publish` job in `.github/workflows/release.yml` uploads each new release to the store. It is off by default. It runs only when the release job made a release and the repository variable `PEBBLE_PUBLISH` is `true`.
 
-The job:
+The job follows the store's documented GitHub Actions workflow (developer dashboard, **Settings → Workflow setup**):
 
-1. Checks out the release tag and installs `pebble-tool`.
-2. Downloads `meeting-alarm.pbw` from the GitHub Release, so the store and GitHub ship the same build.
-3. Runs `pebble publish --non-interactive --is-published --pbw <file> --release-notes <notes> --screenshots docs/store/emery_*.png --replace-screenshots`.
+1. Downloads `meeting-alarm.pbw` and the release notes from the GitHub Release, so the store and GitHub ship the same build.
+2. Asks GitHub for an OIDC ID token with the store API (`https://appstore-api.repebble.com`) as its audience.
+3. Sends the token as the bearer token in a `POST` to `/api/dashboard/apps/<app id>/releases` with the form fields `version`, `releaseNotes`, `isPublished=true` and `pbwFile`.
 
-Auth uses GitHub OIDC. `pebble publish` asks GitHub for an ID token with the store API (`https://appstore-api.repebble.com`) as its audience, and sends it as the bearer token. The job needs `id-token: write`. The repository stores no secret.
+The job needs `id-token: write`. The repository stores no secret. Because the job can get a store token, it checks out no code and installs no build dependency.
 
-The job uploads releases of an app that already exists in the store. With no store app for the app UUID, it fails, because a new app needs `--description`. The icons and the banner are not uploaded by CI. Change them in the developer dashboard.
+`pebble publish` does not work with the OIDC token: it first calls `/api/v1/developer/me`, which answers 401.
+
+The job uploads releases of the app that already exists in the store, by its app id. It never creates a store app. It uploads no screenshots, icons, banner or description: change them in the developer dashboard.
 
 When the job fails, the GitHub Release stays. Fix the cause, then re-run the failed `publish` job.
 
