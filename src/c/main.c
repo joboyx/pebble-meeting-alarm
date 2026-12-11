@@ -27,6 +27,8 @@ static bool s_alarm_dismissed;
 static AppTimer *s_exit_timer;
 static Window *s_sync_window;
 static TextLayer *s_sync_text_layer;
+// The alarm on the alarm screen, kept for a snooze.
+static SnoozedAlarm s_ringing;
 
 static void prv_exit(void *context) {
   s_exit_timer = NULL;
@@ -61,14 +63,76 @@ static void prv_sync_finished(bool committed) {
   }
 }
 
+/*
+ * Up on the alarm screen: schedules the snooze wakeup at the meeting start
+ * and records the alarm, so the snooze launch can show it again.
+ */
+static PlanSnooze prv_snooze(void) {
+  const time_t now = time(NULL);
+  Plan plan;
+  store_load_plan(&plan);
+  SnoozedAlarm pending;
+  const time_t pending_time = store_get_snooze(&pending) ? pending.alarm.alarm_time : 0;
+  const time_t snooze_time = plan_snooze_time(&s_ringing.alarm, now);
+  const PlanSnooze result = plan_snooze_check(&plan, snooze_time, pending_time, now);
+  if (result == PLAN_SNOOZE_REFUSED) {
+    APP_LOG(APP_LOG_LEVEL_WARNING,
+            "Snooze at %ld refused: a snooze is pending, or another wakeup is within 60 s",
+            (long)snooze_time);
+  }
+  if (result != PLAN_SNOOZE_OK) {
+    return result;
+  }
+  const WakeupId id = wakeup_schedule(snooze_time, PLAN_SNOOZE_COOKIE, true);
+  if (id < 0) {
+    APP_LOG(APP_LOG_LEVEL_WARNING, "Snooze at %ld refused: %ld", (long)snooze_time, (long)id);
+    return PLAN_SNOOZE_REFUSED;
+  }
+  SnoozedAlarm snoozed = s_ringing;
+  snoozed.alarm.alarm_time = snooze_time;
+  store_set_snooze(&snoozed);
+  APP_LOG(APP_LOG_LEVEL_INFO, "Snooze wakeup %ld at %ld", (long)id, (long)snooze_time);
+  return PLAN_SNOOZE_OK;
+}
+
+static void prv_ring(void) {
+  alarm_window_show(&s_ringing.alarm, s_ringing.test, prv_alarm_dismissed, prv_snooze);
+}
+
 static void prv_test_alarm(void) {
   const time_t now = time(NULL);
-  Alarm alarm = {
-    .alarm_time = now,
-    .meeting_start = now + 60,
-  };
-  strncpy(alarm.title, "Test alarm", sizeof(alarm.title) - 1);
-  alarm_window_show(&alarm, prv_alarm_dismissed);
+  memset(&s_ringing, 0, sizeof(s_ringing));
+  s_ringing.alarm.alarm_time = now;
+  s_ringing.alarm.meeting_start = now + 60;
+  strncpy(s_ringing.alarm.title, "Test alarm", sizeof(s_ringing.alarm.title) - 1);
+  s_ringing.test = true;
+  APP_LOG(APP_LOG_LEVEL_INFO, "Test alarm");
+  prv_ring();
+}
+
+/**
+ * Finds the alarm for a wakeup cookie: a stored plan alarm, or the snoozed
+ * alarm. A snoozed alarm is used up when it rings.
+ *
+ * @return false when the cookie points at no stored alarm.
+ */
+static bool prv_find_alarm(int32_t cookie, SnoozedAlarm *found) {
+  memset(found, 0, sizeof(*found));
+  if (cookie == PLAN_SNOOZE_COOKIE) {
+    if (!store_get_snooze(found)) {
+      return false;
+    }
+    store_clear_snooze();
+    return true;
+  }
+  Plan plan;
+  store_load_plan(&plan);
+  const Alarm *alarm = plan_alarm_for_cookie(&plan, cookie);
+  if (!alarm) {
+    return false;
+  }
+  found->alarm = *alarm;
+  return true;
 }
 
 /**
@@ -77,13 +141,12 @@ static void prv_test_alarm(void) {
  * @return false when the cookie is no alarm of the stored plan.
  */
 static bool prv_show_alarm(int32_t cookie) {
-  Plan plan;
-  store_load_plan(&plan);
-  const Alarm *alarm = plan_alarm_for_cookie(&plan, cookie);
-  if (!alarm) {
+  SnoozedAlarm found;
+  if (!prv_find_alarm(cookie, &found)) {
     APP_LOG(APP_LOG_LEVEL_WARNING, "Wakeup cookie %ld is no stored alarm", (long)cookie);
     return false;
   }
+  s_ringing = found;
   if (s_mode != MODE_USER) {
     // A pending exit (refresh done, or an earlier alarm dismissed) must not cut this ring.
     s_mode = MODE_ALARM;
@@ -93,7 +156,7 @@ static bool prv_show_alarm(int32_t cookie) {
       s_exit_timer = NULL;
     }
   }
-  alarm_window_show(alarm, prv_alarm_dismissed);
+  prv_ring();
   return true;
 }
 
@@ -130,12 +193,16 @@ static void prv_push_sync_window(void) {
 static void prv_refresh(void) {
   Plan plan;
   store_load_plan(&plan);
-  const time_t refresh_time = plan_fallback_refresh_time(&plan, time(NULL));
+  SnoozedAlarm snoozed;
+  const time_t snooze_time = store_get_snooze(&snoozed) ? snoozed.alarm.alarm_time : 0;
+  const time_t refresh_time = plan_fallback_refresh_time(&plan, time(NULL), snooze_time);
   const WakeupId id = wakeup_schedule(refresh_time, PLAN_REFRESH_COOKIE, false);
   if (id < 0) {
     APP_LOG(APP_LOG_LEVEL_WARNING, "Fallback refresh at %ld refused: %ld", (long)refresh_time,
             (long)id);
   } else {
+    // The main screen footer shows the next sync, and a snooze checks against it.
+    store_set_refresh_time(refresh_time);
     APP_LOG(APP_LOG_LEVEL_INFO, "Fallback refresh wakeup %ld at %ld", (long)id,
             (long)refresh_time);
   }
@@ -151,7 +218,7 @@ static void prv_wakeup(WakeupId id, int32_t cookie) {
 }
 
 static void prv_init(void) {
-  sync_init(prv_sync_finished);
+  sync_init(prv_sync_finished, prv_test_alarm);
   wakeup_service_subscribe(prv_wakeup);
 
   WakeupId id;

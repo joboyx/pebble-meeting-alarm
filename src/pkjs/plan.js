@@ -1,25 +1,75 @@
 'use strict';
 
 /*
- * Pure alarm planner. It turns calendar events into the wakeup plan that the
- * watch stores and schedules. No Pebble globals: Node tests load it directly.
+ * Pure alarm planner. It turns calendar events and the user's settings into
+ * the wakeup plan that the watch stores and schedules. No Pebble globals:
+ * Node tests load it directly, and the build inlines it into the settings
+ * page, so the page's dry run runs this same code.
  * ES5 syntax on purpose, to match what the PebbleKit JS runtime accepts.
  */
 
-// The alarm fires this many seconds before the meeting starts.
-var ALARM_LEAD_S = 60;
 // Wakeup API: no wakeup within 30 s of the current time.
 var WAKEUP_MIN_DELAY_S = 30;
 // Wakeup API: each wakeup blocks a one-minute window on either side.
 var WAKEUP_WINDOW_S = 60;
-// Wakeup API allows 8 wakeups per app; slot 8 is kept for the refresh wakeup.
-var MAX_ALARMS = 7;
-// The watch asks for a new plan at least this often.
-var REFRESH_INTERVAL_S = 3 * 60 * 60;
+// Wakeup API allows 8 wakeups per app: 6 alarms, 1 snooze and 1 refresh.
+var MAX_ALARMS = 6;
 // The watch stores titles in a 49-byte buffer (48 bytes plus the terminator).
 var TITLE_MAX_BYTES = 48;
 // A calendar event can have an empty title; the alarm still needs a label.
 var UNTITLED = 'Meeting';
+var DAY_S = 24 * 60 * 60;
+
+/**
+ * Settings that the settings page returns and the phone saves. A missing key
+ * keeps its default, so a phone with no saved settings plans with these.
+ * `pattern` is the index of a vibration in the watch's pattern table
+ * (src/c/pattern.c; 0 is Reveille). An `activeEnd` at or before
+ * `activeStart` crosses midnight.
+ */
+var DEFAULT_SETTINGS = {
+  enabled: true,
+  mutedCalendars: [],
+  leadS: 60,
+  skipAllDay: true,
+  pattern: 0,
+  ringS: 120,
+  gapMs: 2000,
+  backlight: true,
+  snooze: true,
+  activeStart: '08:00',
+  activeEnd: '17:00',
+  activeEveryS: 60 * 60,
+  outsideEveryS: 3 * 60 * 60
+};
+
+/**
+ * Why the dry run gives an event no alarm of its own. An event with no
+ * reason rings.
+ */
+var SKIP_REASON = {
+  MUTED: 'muted',
+  ALL_DAY: 'allDay',
+  TOO_SOON: 'tooSoon',
+  SAME_MINUTE: 'sameMinute',
+  FULL: 'full',
+  TOO_CLOSE: 'tooClose'
+};
+
+/**
+ * Fills each missing setting with its default.
+ *
+ * @param {Object} [settings] - Saved settings; may lack keys or be null.
+ * @returns {Object} A new object with every key of DEFAULT_SETTINGS.
+ */
+function settingsWithDefaults(settings) {
+  var result = {};
+  Object.keys(DEFAULT_SETTINGS).forEach(function (key) {
+    var value = settings ? settings[key] : undefined;
+    result[key] = value === undefined || value === null ? DEFAULT_SETTINGS[key] : value;
+  });
+  return result;
+}
 
 /**
  * Returns the UTF-8 byte count of one UTF-16 code unit sequence.
@@ -71,77 +121,221 @@ function groupTitle(group) {
 }
 
 /**
- * Builds the alarm plan the phone sends to the watch.
+ * Reads "HH:MM" as seconds after midnight.
+ */
+function clockSeconds(text) {
+  var parts = String(text).split(':');
+  return Number(parts[0]) * 3600 + (Number(parts[1]) || 0) * 60;
+}
+
+/**
+ * Lists the sync slots of one day as seconds after the start of active
+ * hours: every activeEveryS inside active hours, then every outsideEveryS
+ * from the end of active hours until the next start.
+ */
+function syncSlots(settings) {
+  var activeS = (clockSeconds(settings.activeEnd) - clockSeconds(settings.activeStart) + DAY_S) % DAY_S || DAY_S;
+  var slots = { active: [], outside: [] };
+  var t;
+  for (t = 0; t < activeS; t += settings.activeEveryS) slots.active.push(t);
+  for (t = activeS; t < DAY_S; t += settings.outsideEveryS) slots.outside.push(t);
+  return slots;
+}
+
+/**
+ * Counts the syncs of one day; each sync opens the watch app for a moment.
+ *
+ * @param {Object} [settings] - Saved settings; missing keys use the defaults.
+ * @returns {{active: number, outside: number}} Syncs inside and outside
+ *   active hours.
+ */
+function syncsPerDay(settings) {
+  var slots = syncSlots(settingsWithDefaults(settings));
+  return { active: slots.active.length, outside: slots.outside.length };
+}
+
+/**
+ * Picks the next sync time on the local clock: the first sync slot more than
+ * 30 s after now (a wakeup cannot be closer).
+ *
+ * @param {number} now - Current time in unix seconds.
+ * @param {Object} [settings] - Saved settings; missing keys use the defaults.
+ * @param {number} [utcOffsetS] - Local time minus UTC, in seconds (UTC+8 is
+ *   28800). Default 0.
+ * @returns {number} Unix seconds of the next sync slot.
+ */
+function nextSyncTime(now, settings, utcOffsetS) {
+  var s = settingsWithDefaults(settings);
+  var offset = utcOffsetS || 0;
+  var local = Math.floor(now) + offset;
+  var start = clockSeconds(s.activeStart);
+  // The latest start of active hours at or before now, in local seconds.
+  var cycle = Math.floor((local - start) / DAY_S) * DAY_S + start;
+  var slots = syncSlots(s);
+  var all = slots.active.concat(slots.outside);
+  // Ends within two cycles: now lies in the first one, and slot 0 always exists.
+  for (var day = 0; ; day += 1) {
+    for (var i = 0; i < all.length; i += 1) {
+      var t = cycle + day * DAY_S + all[i];
+      if (t > local + WAKEUP_MIN_DELAY_S) return t - offset;
+    }
+  }
+}
+
+/**
+ * Lists the calendars the settings page offers: each calendar name seen in
+ * the events, in the order first seen, then each muted name not seen.
+ *
+ * @param {Array<{calendar: string}>} events - Calendar events.
+ * @param {Array<string>} mutedCalendars - Names of the calendars that are off.
+ * @returns {Array<{name: string, count: number, muted: boolean}>} Calendars
+ *   with their event count.
+ */
+function calendarList(events, mutedCalendars) {
+  var list = [];
+  var byName = {};
+  function entry(name) {
+    if (!Object.prototype.hasOwnProperty.call(byName, name)) {
+      byName[name] = { name: name, count: 0, muted: mutedCalendars.indexOf(name) !== -1 };
+      list.push(byName[name]);
+    }
+    return byName[name];
+  }
+  events.forEach(function (event) {
+    entry(String(event.calendar)).count += 1;
+  });
+  mutedCalendars.forEach(entry);
+  return list;
+}
+
+/**
+ * Plans the alarms and tells, for each event, whether it rings and why not.
  *
  * Rules:
- * - All-day events are dropped.
- * - Events that start at or before now + 90 s are dropped: their wakeup
- *   (start - 60 s) would fall within 30 s of now.
+ * - Events of a muted calendar are dropped; all-day events too when
+ *   skipAllDay is on.
+ * - Events that start at or before now + 30 s + leadS are dropped: their
+ *   wakeup (start - leadS) would fall within 30 s of now.
  * - Events that start in the same minute become one alarm titled
  *   "<first title> +N".
  * - Alarms are sorted by time; an alarm less than 60 s after the previous
  *   kept alarm is dropped (the earlier one stays).
- * - At most 7 alarms are kept; wakeup slot 8 is for the refresh.
- * - refreshTime is now + 3 h, or the last alarm + 60 s when 7 alarms were
- *   kept and that is sooner; it moves forward out of any alarm's 60 s window.
+ * - At most 6 alarms are kept; the watch keeps 1 wakeup for a snooze and 1
+ *   for the refresh.
+ * - refreshTime is the next sync slot (nextSyncTime), or the last alarm +
+ *   60 s when 6 alarms were kept and that is sooner. It then moves forward
+ *   until it is at least 60 s from every alarm time and meeting start, so a
+ *   snooze to a meeting start never collides with it.
  *
- * @param {Array<{title: string, start: number, allDay: boolean}>} events -
+ * @param {Array<{title: string, start: number, allDay: boolean, calendar: string}>} events -
  *   Calendar events; start is in unix seconds.
  * @param {number} now - Current time in unix seconds.
- * @returns {{alarms: Array<{alarmTime: number, meetingStart: number, title: string}>,
- *   refreshTime: number}} The plan; all times are integer unix seconds.
+ * @param {Object} [settings] - Saved settings; missing keys use the defaults.
+ * @param {number} [utcOffsetS] - Local time minus UTC, in seconds. Default 0.
+ * @returns {{rows: Array<{title: string, start: number, allDay: boolean, calendar: string,
+ *   reason: (string|null), alarmTime: (number|null), alarmTitle: (string|null)}>,
+ *   alarms: Array<{alarmTime: number, meetingStart: number, title: string}>,
+ *   refreshTime: number}} One row per event in start order (reason is a
+ *   SKIP_REASON value, null when it rings), and the plan.
  */
-function buildPlan(events, now) {
+function dryRun(events, now, settings, utcOffsetS) {
+  var s = settingsWithDefaults(settings);
   var current = Math.floor(now);
-  var latestTooSoon = current + WAKEUP_MIN_DELAY_S + ALARM_LEAD_S;
+  var latestTooSoon = current + WAKEUP_MIN_DELAY_S + s.leadS;
 
-  var timed = events
+  var rows = events
     .map(function (event, order) {
       return {
         title: String(event.title || ''),
         start: Math.floor(Number(event.start)),
         allDay: !!event.allDay,
+        calendar: String(event.calendar === undefined ? '' : event.calendar),
         order: order
       };
-    })
-    .filter(function (event) {
-      return !event.allDay && event.start > latestTooSoon;
     })
     .sort(function (a, b) {
       return a.start - b.start || a.order - b.order;
     });
 
-  var groups = [];
-  timed.forEach(function (event) {
-    var last = groups[groups.length - 1];
-    if (last && Math.floor(last.start / 60) === Math.floor(event.start / 60)) {
-      last.extra += 1;
-      return;
-    }
-    groups.push({ start: event.start, title: event.title, extra: 0 });
-  });
-
   var alarms = [];
-  groups.forEach(function (group) {
-    if (alarms.length === MAX_ALARMS) return;
-    var alarmTime = group.start - ALARM_LEAD_S;
-    var previous = alarms[alarms.length - 1];
-    if (previous && alarmTime - previous.alarmTime < WAKEUP_WINDOW_S) return;
-    alarms.push({ alarmTime: alarmTime, meetingStart: group.start, title: groupTitle(group) });
+  var group = null;
+  rows.forEach(function (row) {
+    row.reason = null;
+    row.alarmTime = null;
+    if (s.mutedCalendars.indexOf(row.calendar) !== -1) {
+      row.reason = SKIP_REASON.MUTED;
+    } else if (row.allDay && s.skipAllDay) {
+      row.reason = SKIP_REASON.ALL_DAY;
+    } else if (row.start <= latestTooSoon) {
+      row.reason = SKIP_REASON.TOO_SOON;
+    } else if (group && Math.floor(group.start / 60) === Math.floor(row.start / 60)) {
+      group.extra += 1;
+      row.reason = SKIP_REASON.SAME_MINUTE;
+    } else {
+      group = { start: row.start, title: row.title, extra: 0, row: row };
+      var alarmTime = row.start - s.leadS;
+      var previous = alarms[alarms.length - 1];
+      if (alarms.length === MAX_ALARMS) {
+        row.reason = SKIP_REASON.FULL;
+      } else if (previous && alarmTime - previous.alarmTime < WAKEUP_WINDOW_S) {
+        row.reason = SKIP_REASON.TOO_CLOSE;
+      } else {
+        row.alarmTime = alarmTime;
+        alarms.push({ alarmTime: alarmTime, meetingStart: row.start, group: group });
+      }
+    }
   });
 
-  var refreshTime = current + REFRESH_INTERVAL_S;
+  alarms = alarms.map(function (alarm) {
+    var title = groupTitle(alarm.group);
+    alarm.group.row.alarmTitle = title;
+    return { alarmTime: alarm.alarmTime, meetingStart: alarm.meetingStart, title: title };
+  });
+
+  var refreshTime = nextSyncTime(current, s, utcOffsetS);
   if (alarms.length === MAX_ALARMS) {
     refreshTime = Math.min(refreshTime, alarms[MAX_ALARMS - 1].alarmTime + WAKEUP_WINDOW_S);
   }
-  // Alarms are sorted, so one forward pass settles every conflict.
+  var busy = [];
   alarms.forEach(function (alarm) {
-    if (Math.abs(refreshTime - alarm.alarmTime) < WAKEUP_WINDOW_S) {
-      refreshTime = alarm.alarmTime + WAKEUP_WINDOW_S;
-    }
+    busy.push(alarm.alarmTime, alarm.meetingStart);
+  });
+  // Sorted, so one forward pass settles every conflict.
+  busy.sort(function (a, b) { return a - b; }).forEach(function (t) {
+    if (Math.abs(refreshTime - t) < WAKEUP_WINDOW_S) refreshTime = t + WAKEUP_WINDOW_S;
   });
 
-  return { alarms: alarms, refreshTime: refreshTime };
+  return {
+    rows: rows.map(function (row) {
+      return {
+        title: row.title,
+        start: row.start,
+        allDay: row.allDay,
+        calendar: row.calendar,
+        reason: row.reason,
+        alarmTime: row.alarmTime,
+        alarmTitle: row.alarmTitle || null
+      };
+    }),
+    alarms: alarms,
+    refreshTime: refreshTime
+  };
+}
+
+/**
+ * Builds the alarm plan the phone sends to the watch (rules: dryRun).
+ *
+ * @param {Array<{title: string, start: number, allDay: boolean, calendar: string}>} events -
+ *   Calendar events; start is in unix seconds.
+ * @param {number} now - Current time in unix seconds.
+ * @param {Object} [settings] - Saved settings; missing keys use the defaults.
+ * @param {number} [utcOffsetS] - Local time minus UTC, in seconds. Default 0.
+ * @returns {{alarms: Array<{alarmTime: number, meetingStart: number, title: string}>,
+ *   refreshTime: number}} The plan; all times are integer unix seconds.
+ */
+function buildPlan(events, now, settings, utcOffsetS) {
+  var result = dryRun(events, now, settings, utcOffsetS);
+  return { alarms: result.alarms, refreshTime: result.refreshTime };
 }
 
 /**
@@ -169,7 +363,54 @@ function planMessages(plan) {
   return messages;
 }
 
+/**
+ * Encodes the settings that the watch uses as one AppMessage dictionary.
+ *
+ * @param {Object} [settings] - Saved settings; missing keys use the defaults.
+ * @returns {Object} The settings message keyed by message key name.
+ */
+function settingsMessage(settings) {
+  var s = settingsWithDefaults(settings);
+  return {
+    ENABLED: s.enabled ? 1 : 0,
+    PATTERN: s.pattern,
+    RING_S: s.ringS,
+    GAP_MS: s.gapMs,
+    BACKLIGHT: s.backlight ? 1 : 0,
+    SNOOZE: s.snooze ? 1 : 0
+  };
+}
+
+/**
+ * Builds every message of one sync reply: the settings message first, then,
+ * while alarms are on, the SYNC_ERROR message or the plan messages.
+ *
+ * @param {Object} [settings] - Saved settings; missing keys use the defaults.
+ * @param {(string|null)} errorText - The calendar read error, null on success.
+ * @param {Array<Object>} events - Calendar events (ignored on error or when off).
+ * @param {number} now - Current time in unix seconds.
+ * @param {number} [utcOffsetS] - Local time minus UTC, in seconds. Default 0.
+ * @returns {Array<Object>} AppMessage dictionaries in send order.
+ */
+function syncMessages(settings, errorText, events, now, utcOffsetS) {
+  var s = settingsWithDefaults(settings);
+  var messages = [settingsMessage(s)];
+  if (!s.enabled) return messages;
+  if (errorText) return messages.concat([{ SYNC_ERROR: errorText }]);
+  return messages.concat(planMessages(buildPlan(events, now, s, utcOffsetS)));
+}
+
 module.exports = {
+  DEFAULT_SETTINGS: DEFAULT_SETTINGS,
+  MAX_ALARMS: MAX_ALARMS,
+  SKIP_REASON: SKIP_REASON,
+  settingsWithDefaults: settingsWithDefaults,
+  syncsPerDay: syncsPerDay,
+  nextSyncTime: nextSyncTime,
+  calendarList: calendarList,
+  dryRun: dryRun,
   buildPlan: buildPlan,
-  planMessages: planMessages
+  planMessages: planMessages,
+  settingsMessage: settingsMessage,
+  syncMessages: syncMessages
 };

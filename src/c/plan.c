@@ -1,5 +1,9 @@
 #include "plan.h"
 
+static time_t prv_gap(time_t a, time_t b) {
+  return a > b ? a - b : b - a;
+}
+
 bool plan_is_complete(uint32_t received_mask, int32_t count) {
   if (count < 0 || count > PLAN_MAX_ALARMS) {
     return false;
@@ -15,16 +19,58 @@ const Alarm *plan_alarm_for_cookie(const Plan *plan, int32_t cookie) {
   return &plan->alarms[cookie];
 }
 
-time_t plan_fallback_refresh_time(const Plan *plan, time_t now) {
-  time_t refresh_time = now + PLAN_FALLBACK_REFRESH_DELAY_S;
-  // Alarms are sorted, so one forward pass settles every conflict (as in plan.js).
-  for (uint8_t i = 0; i < plan->count; i++) {
-    const time_t alarm_time = plan->alarms[i].alarm_time;
-    const time_t gap = refresh_time > alarm_time ? refresh_time - alarm_time
-                                                 : alarm_time - refresh_time;
-    if (gap < PLAN_WAKEUP_WINDOW_S) {
-      refresh_time = alarm_time + PLAN_WAKEUP_WINDOW_S;
+time_t plan_clear_refresh_time(const Plan *plan, time_t refresh_time, time_t snooze_time) {
+  // Each move goes past one busy time, so the loop ends after a few passes.
+  bool moved = true;
+  while (moved) {
+    moved = false;
+    for (uint8_t i = 0; i < plan->count; i++) {
+      const time_t busy[] = {plan->alarms[i].alarm_time, plan->alarms[i].meeting_start};
+      for (size_t k = 0; k < 2; k++) {
+        if (prv_gap(refresh_time, busy[k]) < PLAN_WAKEUP_WINDOW_S) {
+          refresh_time = busy[k] + PLAN_WAKEUP_WINDOW_S;
+          moved = true;
+        }
+      }
+    }
+    if (snooze_time && prv_gap(refresh_time, snooze_time) < PLAN_WAKEUP_WINDOW_S) {
+      refresh_time = snooze_time + PLAN_WAKEUP_WINDOW_S;
+      moved = true;
     }
   }
   return refresh_time;
+}
+
+time_t plan_fallback_refresh_time(const Plan *plan, time_t now, time_t snooze_time) {
+  return plan_clear_refresh_time(plan, now + PLAN_FALLBACK_REFRESH_DELAY_S, snooze_time);
+}
+
+time_t plan_snooze_time(const Alarm *alarm, time_t now) {
+  if (alarm->alarm_time >= alarm->meeting_start ||
+      alarm->meeting_start <= now + PLAN_WAKEUP_MIN_DELAY_S) {
+    return 0;
+  }
+  return alarm->meeting_start;
+}
+
+PlanSnooze plan_snooze_check(const Plan *plan, time_t snooze_time, time_t pending_snooze_time,
+                             time_t now) {
+  if (snooze_time <= now + PLAN_WAKEUP_MIN_DELAY_S) {
+    return PLAN_SNOOZE_NONE;
+  }
+  // The app keeps one snoozed alarm: a second snooze would overwrite it.
+  if (pending_snooze_time > now) {
+    return PLAN_SNOOZE_REFUSED;
+  }
+  for (uint8_t i = 0; i < plan->count; i++) {
+    const time_t alarm_time = plan->alarms[i].alarm_time;
+    // An alarm at or before now already rang: its wakeup is gone.
+    if (alarm_time > now && prv_gap(snooze_time, alarm_time) < PLAN_WAKEUP_WINDOW_S) {
+      return PLAN_SNOOZE_REFUSED;
+    }
+  }
+  if (plan->refresh_time > now && prv_gap(snooze_time, plan->refresh_time) < PLAN_WAKEUP_WINDOW_S) {
+    return PLAN_SNOOZE_REFUSED;
+  }
+  return PLAN_SNOOZE_OK;
 }

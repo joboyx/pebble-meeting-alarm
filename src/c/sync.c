@@ -21,6 +21,7 @@
 #define OUTBOX_SIZE 64
 
 static SyncFinishedHandler s_on_finished;
+static SyncTestAlarmHandler s_on_test_alarm;
 static bool s_running;
 // true once a message of the phone arrived during this sync.
 static bool s_answered;
@@ -94,13 +95,36 @@ static int32_t prv_int(const Tuple *tuple) {
 }
 
 /*
- * Schedules the plan's wakeups. An alarm whose wakeup is refused (another
- * app's wakeup within 60 s, or its time passed while the plan arrived) will
- * not ring, so it is left out of the plan; the kept alarms move up so that
- * each wakeup cookie stays the alarm's index.
+ * wakeup_cancel_all() also cancels a pending snooze: schedule it again first,
+ * as the user asked for it. A snooze whose time passed is forgotten.
+ *
+ * Returns the snooze time, or 0 when there is none.
+ */
+static time_t prv_reschedule_snooze(void) {
+  SnoozedAlarm snoozed;
+  if (!store_get_snooze(&snoozed)) {
+    return 0;
+  }
+  const time_t snooze_time = snoozed.alarm.alarm_time;
+  const WakeupId id = wakeup_schedule(snooze_time, PLAN_SNOOZE_COOKIE, true);
+  if (id < 0) {
+    APP_LOG(APP_LOG_LEVEL_WARNING, "Sync: snooze at %ld refused: %ld; dropped", (long)snooze_time,
+            (long)id);
+    store_clear_snooze();
+    return 0;
+  }
+  return snooze_time;
+}
+
+/*
+ * Schedules the plan's wakeups. An alarm whose wakeup is refused (within
+ * 60 s of the snooze, or its time passed while the plan arrived) will not
+ * ring, so it is left out of the plan; the kept alarms move up so that each
+ * wakeup cookie stays the alarm's index.
  */
 static void prv_schedule_wakeups(Plan *plan) {
   wakeup_cancel_all();
+  const time_t snooze_time = prv_reschedule_snooze();
   uint8_t kept = 0;
   for (uint8_t i = 0; i < plan->count; i++) {
     const WakeupId id = wakeup_schedule(plan->alarms[i].alarm_time, kept, true);
@@ -112,6 +136,8 @@ static void prv_schedule_wakeups(Plan *plan) {
     plan->alarms[kept++] = plan->alarms[i];
   }
   plan->count = kept;
+  // The phone keeps the refresh clear of the alarms, but not of the snooze.
+  plan->refresh_time = plan_clear_refresh_time(plan, plan->refresh_time, snooze_time);
   const WakeupId id = wakeup_schedule(plan->refresh_time, PLAN_REFRESH_COOKIE, false);
   if (id < 0) {
     APP_LOG(APP_LOG_LEVEL_WARNING, "Sync: refresh at %ld refused: %ld", (long)plan->refresh_time,
@@ -155,10 +181,61 @@ static void prv_store_alarm(DictionaryIterator *iter, int32_t index) {
   s_received_mask |= 1u << index;
 }
 
+static int32_t prv_int_or(DictionaryIterator *iter, uint32_t key, int32_t fallback) {
+  const Tuple *tuple = dict_find(iter, key);
+  return tuple ? prv_int(tuple) : fallback;
+}
+
+/*
+ * Alarms off: no alarm, snooze or refresh wakeup stays, and the stored plan
+ * is empty. The next launch syncs again and gets the settings anew.
+ */
+static void prv_turn_off(void) {
+  wakeup_cancel_all();
+  store_clear_snooze();
+  Plan empty;
+  memset(&empty, 0, sizeof(empty));
+  store_commit_plan(&empty, time(NULL));
+  glance_update_off();
+  APP_LOG(APP_LOG_LEVEL_INFO, "Sync: alarms off; every wakeup cancelled");
+}
+
+/*
+ * Stores the settings message. Returns true when alarms are off: then no
+ * plan follows and the sync ends.
+ */
+static bool prv_store_settings(DictionaryIterator *iter, const Tuple *enabled) {
+  AlarmSettings settings;
+  store_load_settings(&settings);
+  settings.enabled = prv_int(enabled) != 0;
+  settings.pattern = prv_int_or(iter, MESSAGE_KEY_PATTERN, settings.pattern);
+  settings.ring_s = prv_int_or(iter, MESSAGE_KEY_RING_S, settings.ring_s);
+  settings.gap_ms = prv_int_or(iter, MESSAGE_KEY_GAP_MS, settings.gap_ms);
+  settings.backlight = prv_int_or(iter, MESSAGE_KEY_BACKLIGHT, settings.backlight) != 0;
+  settings.snooze = prv_int_or(iter, MESSAGE_KEY_SNOOZE, settings.snooze) != 0;
+  store_save_settings(&settings);
+  APP_LOG(APP_LOG_LEVEL_INFO, "Sync: settings on %d, pattern %ld, ring %ld s, pause %ld ms, "
+          "backlight %d, snooze %d", settings.enabled, (long)settings.pattern,
+          (long)settings.ring_s, (long)settings.gap_ms, settings.backlight, settings.snooze);
+  if (!settings.enabled) {
+    prv_turn_off();
+  }
+  return !settings.enabled;
+}
+
 static void prv_inbox_received(DictionaryIterator *iter, void *context) {
   if (s_running) {
     s_answered = true;
     prv_wait_for_reply();
+  }
+  const Tuple *enabled = dict_find(iter, MESSAGE_KEY_ENABLED);
+  if (enabled && prv_store_settings(iter, enabled)) {
+    prv_finish(true);
+    return;
+  }
+  if (dict_find(iter, MESSAGE_KEY_TEST_ALARM)) {
+    s_on_test_alarm();
+    return;
   }
   const Tuple *error = dict_find(iter, MESSAGE_KEY_SYNC_ERROR);
   if (error) {
@@ -196,8 +273,9 @@ static void prv_outbox_failed(DictionaryIterator *iter, AppMessageResult reason,
   prv_request_failed(reason);
 }
 
-void sync_init(SyncFinishedHandler on_finished) {
+void sync_init(SyncFinishedHandler on_finished, SyncTestAlarmHandler on_test_alarm) {
   s_on_finished = on_finished;
+  s_on_test_alarm = on_test_alarm;
   app_message_register_inbox_received(prv_inbox_received);
   app_message_register_inbox_dropped(prv_inbox_dropped);
   app_message_register_outbox_sent(prv_outbox_sent);

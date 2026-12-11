@@ -42,3 +42,11 @@ static void prv_reload(AppGlanceReloadSession *session, size_t limit, void *cont
 void glance_update(const Plan *plan) {
   app_glance_reload(prv_reload, (void *)plan);
 }
+
+static void prv_reload_off(AppGlanceReloadSession *session, size_t limit, void *context) {
+  prv_add_slice(session, "Alarms off", APP_GLANCE_SLICE_NO_EXPIRATION);
+}
+
+void glance_update_off(void) {
+  app_glance_reload(prv_reload_off, NULL);
+}

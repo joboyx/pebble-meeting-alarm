@@ -7,9 +7,10 @@ description: 'Drives Meeting Alarm on the emery emulator the way a user does and
 
 `npm run check` proves the pure logic and that the app builds. This skill proves the change in the running app: it installs the build on the Pebble Time 2 (`emery`) emulator, drives it with the watch buttons, and saves logs and screenshots. The helper `scripts/emu` (in this skill folder) wraps every step; run `scripts/emu help` for its commands.
 
-The emulator proves the watch screens, the buttons and the sync protocol. The emulator does not prove these items. Prove them on the physical watch (**step 7**):
+The emulator proves the watch screens, the buttons, the sync protocol, and the settings page round trip (`pebble emu-app-config`, **step 5**). The emulator does not prove these items. Prove them on the physical watch (**step 7**):
 
 - The real Calendar sync through the phone's Pebble app.
+- The settings page as the phone's Pebble app opens it (gear → **Settings**), and its look on a phone screen.
 - The touchscreen: a touch does not dismiss an alarm.
 - The vibration and backlight feel.
 - Launches by a wakeup (meeting alarm, refresh). See the gotchas.
@@ -39,10 +40,10 @@ Setup check list for an unattended worker: `scripts/doctor.sh` prints every line
 
 ```bash
 $H up                                                    # install + log stream; ready at "App install succeeded"
-$H wait 'Sync: committed|Sync: phone error|no answer from the phone' 60
+$H wait 'Sync: committed|Sync: alarms off|Sync: phone error|no answer from the phone' 60
 ```
 
-`up` retries once on `Connection refused` while QEMU boots. Each launch of the app syncs. With the phone side up, the log shows `pkjs> Meeting Alarm: <n> events, <m> alarms, refresh at <unix>`, then `Sync: committed <k> of <m> alarms, refresh at <unix>`. The emulator's phone side has a Calendar plugin that returns **SDK sample events** (for example "Design review", "Lunch with Sam"). Call them "emulator sample data" in every report and screenshot caption, never meetings.
+`up` retries once on `Connection refused` while QEMU boots. Each launch of the app syncs. With the phone side up, the log shows `pkjs> Meeting Alarm: <n> events, <m> alarms, refresh at <unix>`, then `Sync: settings on 1, …` and `Sync: committed <k> of <m> alarms, refresh at <unix>`. When an earlier run saved alarms Off, the sync ends with `Sync: alarms off; every wakeup cancelled` instead: turn them on with the settings recipe in step 5. The emulator's phone side keeps the settings saved in earlier runs. The emulator's phone side has a Calendar plugin that returns **SDK sample events** (for example "Design review", "Lunch with Sam"). Call them "emulator sample data" in every report and screenshot caption, never meetings.
 
 ## 5. Drive
 
@@ -51,12 +52,53 @@ One action, then one wait or screenshot, then the next action. `wait` reads only
 ```bash
 $H shot 01-main                 # main screen
 $H press select 1000            # long press Select: test alarm
-$H shot 02-test-alarm           # orange screen, "Test alarm", "Any button: dismiss"
+$H shot 02-test-alarm           # orange screen, "Test alarm", "Up: snooze to <t>" / "Other buttons: dismiss"
 $H press down                   # dismiss
 $H shot 03-after-dismiss        # back on the main screen
 ```
 
 Read every screenshot (open the PNG) and write what it shows in `$EV/steps.log` (one line per screenshot). A saved file alone proves nothing.
+
+### Settings page on the emulator
+
+`pebble emu-app-config --emulator emery` asks the emulator's phone side for the page, writes it to `~/pebble-tool-emu-app-config-*.html`, opens that file with `BROWSER`, and serves the return URL until the page closes. The page reads `return_to` from its URL, so **Save** and **Save and test on watch** reach the watch as on a phone. Drive the page in a headless browser (`agent-browser`). First write `$EV/browser.sh` (executable), a `BROWSER` stand-in that only records the URL:
+
+```sh
+#!/bin/sh
+printf '%s\n' "$1" > "$EV/config-url.txt"
+```
+
+```bash
+chmod +x "$EV/browser.sh"; rm -f "$EV/config-url.txt"
+(BROWSER="$EV/browser.sh" pebble emu-app-config --emulator emery > "$EV/app-config.txt" 2>&1 &)   # runs until the page closes
+AB="agent-browser --session meetingalarm"
+$AB open "$(cat "$EV/config-url.txt")"          # wait until the file has the URL
+$AB snapshot -i                                 # switches, chips, Save buttons with refs
+$AB click @e1                                   # for example the "Meeting alarms" switch
+$AB screenshot "$EV/page-01.png"
+$AB find role button click --name "Save" --exact   # or --name "Save and test on watch"
+$H wait 'Sync: committed|Sync: alarms off' 60
+$H shot 04-after-save
+```
+
+The log shows `pkjs> Meeting Alarm: settings saved` (`settings saved, test alarm asked` for **Save and test on watch**), then `Sync: settings on <0|1>, …` and `Sync: committed …` or `Sync: alarms off; every wakeup cancelled`. `$EV/app-config.txt` holds the `GET /close?<json>` line with the saved choices. Close the browser session with `$AB close`. Run `emu-app-config` only while the phone side is up: after `$H phone-off`, `--emulator` starts a second emulator.
+
+### Log lines
+
+Watch (`<file>:<line>> ` prefix in `logs.txt`):
+
+| Line | When |
+| ---- | ---- |
+| `Sync: settings on %d, pattern %ld, ring %ld s, pause %ld ms, backlight %d, snooze %d` | Each sync: the settings message stored |
+| `Sync: alarms off; every wakeup cancelled` | The settings message had alarms Off |
+| `Sync: committed %d of %ld alarms, refresh at %ld` | A complete plan was committed |
+| `Sync: snooze at %ld refused: %ld; dropped` | A commit could not schedule the pending snooze again (for example its time passed); the snooze is forgotten |
+| `Test alarm` | Select long press, or TEST_ALARM from the phone |
+| `Snooze wakeup %ld at %ld` | Up snoozed the alarm: wakeup id and snooze time |
+| `Snooze at %ld refused: a snooze is pending, or another wakeup is within 60 s` | Up was refused: another snooze is still pending, or an alarm or the refresh is within 60 s |
+| `Snooze at %ld refused: %ld` | The Wakeup API refused the snooze wakeup (error code) |
+
+Phone side (`pkjs> ` prefix): `Meeting Alarm: settings saved` or `Meeting Alarm: settings saved, test alarm asked` (the page closed with a result), `Meeting Alarm: alarms off` (a sync with alarms Off), `Meeting Alarm: <n> events, <m> alarms, refresh at <unix>`.
 
 ## 6. Evidence
 

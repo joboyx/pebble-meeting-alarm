@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<!--
+  Meeting Alarm settings page. scripts/build-settings-page.js inlines
+  src/pkjs/plan.js and the vibration tables of src/c/pattern.c into the
+  slots below; src/pkjs/settings.js fills the input slot when the page opens.
+  The page is offline: no network request, no external font.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Meeting Alarm settings</title>
+<style>
+  :root {
+    --bg: #f7f4f2; --c1: #ffffff; --c2: #f1ece9; --ink: #1d1b1a; --ink2: #4a4745; --ink3: #6b6764; --line: #e3ddd9;
+    --acc: #ff4700; --on-acc: #ffffff; --acc-ink: #b33300; --acc-soft: #ffe5da; --track: #dcd6d2; --thumb: #77726f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121416; --c1: #1d2023; --c2: #272b2f; --ink: #e7e3e0; --ink2: #c4c8cb; --ink3: #9ba1a6; --line: #34393e;
+      --acc: #ff4700; --on-acc: #ffffff; --acc-ink: #ff9a70; --acc-soft: #3d1f12; --track: #3e4347; --thumb: #959ca1;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 Roboto, system-ui, -apple-system, 'Segoe UI', sans-serif; -webkit-text-size-adjust: 100%; }
+  button { font: inherit; color: inherit; }
+  .appbar { max-width: 560px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 14px) 20px 8px; }
+  .appbar b { display: block; font-size: 20px; font-weight: 500; }
+  .appbar span { font-size: 13px; color: var(--ink3); }
+  .page { max-width: 560px; margin: 0 auto; padding: 4px 14px calc(env(safe-area-inset-bottom) + 24px); display: grid; gap: 6px; }
+  .sub { margin: 16px 6px 6px; font-size: 13px; font-weight: 500; letter-spacing: 0.02em; color: var(--acc-ink); }
+  .card { background: var(--c1); border-radius: 22px; overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 14px; padding: 13px 16px; min-height: 56px; }
+  .row + .row { border-top: 1px solid var(--line); }
+  .row.stack { flex-direction: column; align-items: stretch; gap: 10px; }
+  .txt { flex: 1; min-width: 0; }
+  .t { font-size: 15.5px; color: var(--ink); overflow-wrap: anywhere; }
+  .s { font-size: 13px; color: var(--ink3); margin-top: 1px; }
+  .note { font-size: 12.5px; color: var(--ink3); padding: 6px 8px 0; }
+  .empty { padding: 14px 16px; font-size: 13.5px; color: var(--ink3); }
+  .sw { flex: 0 0 auto; width: 52px; height: 32px; border-radius: 16px; border: 2px solid var(--thumb); background: var(--track); position: relative; cursor: pointer; padding: 0; }
+  .sw i { position: absolute; top: 6px; left: 6px; width: 16px; height: 16px; border-radius: 50%; background: var(--thumb); transition: all 0.15s; }
+  .sw[aria-checked='true'] { background: var(--acc); border-color: var(--acc); }
+  .sw[aria-checked='true'] i { left: 24px; top: 2px; width: 24px; height: 24px; background: #fff; }
+  .cal { width: 100%; border: 0; background: transparent; text-align: left; cursor: pointer; }
+  .cb { flex: 0 0 auto; width: 18px; height: 18px; border-radius: 3px; border: 2px solid var(--ink2); display: grid; place-items: center; color: #fff; font-size: 13px; font-weight: 700; }
+  .cal[aria-checked='true'] .cb { background: var(--acc); border-color: var(--acc); }
+  .cal[aria-checked='false'] .cb b { visibility: hidden; }
+  .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--ink2); font-size: 13.5px; cursor: pointer; }
+  .chip[aria-pressed='true'] { background: var(--acc-soft); border-color: var(--acc); color: var(--acc-ink); font-weight: 600; }
+  .pat svg { display: block; width: 100%; height: auto; }
+  .pat .cap { font-size: 12.5px; color: var(--ink3); margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .hours { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .hours select { flex: 1 1 120px; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--c2); color: var(--ink); font: inherit; font-size: 14px; }
+  .live { background: var(--acc-soft); color: var(--ink); border-radius: 12px; padding: 10px 12px; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+  .live b { color: var(--acc-ink); }
+  .info { font-size: 12.5px; color: var(--ink3); }
+  .plan { list-style: none; margin: 0; padding: 0; }
+  .plan li { display: grid; grid-template-columns: 104px 1fr; gap: 2px 10px; padding: 9px 16px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .plan li:first-child { border-top: 0; }
+  .plan .when { font-size: 13px; font-weight: 600; color: var(--acc-ink); }
+  .plan .nm { font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
+  .plan .mt { grid-column: 2; font-size: 12px; color: var(--ink3); }
+  .plan li.skip .when { color: var(--ink3); font-weight: 400; }
+  .plan li.skip .nm { color: var(--ink3); text-decoration: line-through; }
+  .plan li.msg .nm { text-decoration: none; }
+  .next { padding: 10px 16px; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink2); background: var(--c2); }
+  .acts { display: grid; gap: 8px; padding: 14px 16px 6px; }
+  .btn { padding: 11px 16px; border-radius: 22px; font-weight: 600; font-size: 14.5px; cursor: pointer; border: 1px solid var(--line); background: transparent; color: var(--acc-ink); }
+  .btn.fill { background: var(--acc); border-color: var(--acc); color: var(--on-acc); }
+  .acts + .info { padding: 4px 16px 14px; }
+  .offbox { display: none; margin: 0 16px 14px; padding: 10px 12px; border-radius: 12px; background: var(--c2); color: var(--ink2); font-size: 13px; }
+  body.is-off .offbox { display: block; }
+  body.is-off .dim { opacity: 0.38; pointer-events: none; }
+</style>
+</head>
+<body>
+<header class="appbar"><b>Meeting Alarm</b><span>Settings</span></header>
+<main class="page">
+  <div class="card">
+    <div class="row">
+      <div class="txt"><div class="t" style="font-weight:500">Meeting alarms</div><div class="s" id="master-sub"></div></div>
+      <button class="sw" role="switch" data-k="enabled" aria-label="Meeting alarms"><i></i></button>
+    </div>
+    <div class="offbox">The watch cancels every planned alarm and stops its syncs. Meeting Alarm on the watch shows "Meeting alarms are off".</div>
+  </div>
+
+  <div class="dim">
+    <div class="sub">Calendars</div>
+    <div class="card" id="cals"></div>
+    <div class="note">Calendars with events in the next 7 days, from the ones ticked in Pebble app → Settings → Calendar. A calendar seen for the first time rings until you untick it.</div>
+
+    <div class="sub">When to ring</div>
+    <div class="card">
+      <div class="row stack">
+        <div class="t">Ring before the meeting</div>
+        <div class="seg" data-k="leadS"></div>
+      </div>
+      <div class="row">
+        <div class="txt"><div class="t">Skip all-day events</div><div class="s">Holidays and out-of-office days do not ring at midnight</div></div>
+        <button class="sw" role="switch" data-k="skipAllDay" aria-label="Skip all-day events"><i></i></button>
+      </div>
+    </div>
+
+    <div class="sub">Alarm</div>
+    <div class="card">
+      <div class="row stack">
+        <div class="t">Vibration</div>
+        <div class="seg" data-k="pattern"></div>
+        <div class="pat" id="pat"></div>
+      </div>
+      <div class="row stack">
+        <div class="t">Ring for up to</div>
+        <div class="seg" data-k="ringS"></div>
+      </div>
+      <div class="row stack">
+        <div class="t">Pause between repeats</div>
+        <div class="seg" data-k="gapMs"></div>
+      </div>
+      <div class="row">
+        <div class="txt"><div class="t">Flash backlight</div><div class="s">Backlight stays on while it rings</div></div>
+        <button class="sw" role="switch" data-k="backlight" aria-label="Flash backlight"><i></i></button>
+      </div>
+      <div class="row">
+        <div class="txt"><div class="t">Snooze</div><div class="s">Up button: rings again at the meeting start</div></div>
+        <button class="sw" role="switch" data-k="snooze" aria-label="Snooze"><i></i></button>
+      </div>
+      <div class="row">
+        <div class="txt"><div class="t">Stop</div><div class="s">Any other button on the watch</div></div>
+      </div>
+    </div>
+    <div class="note">No sound: the watch has no speaker. No strength control: the Pebble SDK sets only on/off times.</div>
+
+    <div class="sub">Sync</div>
+    <div class="card">
+      <div class="row stack">
+        <div class="t">Active hours</div>
+        <div class="hours"><select data-k="activeStart" aria-label="Active hours start"></select><span class="info">to</span><select data-k="activeEnd" aria-label="Active hours end"></select></div>
+      </div>
+      <div class="row stack">
+        <div class="t">In active hours, sync every</div>
+        <div class="seg" data-k="activeEveryS"></div>
+      </div>
+      <div class="row stack">
+        <div class="t">Outside active hours</div>
+        <div class="seg" data-k="outsideEveryS"></div>
+      </div>
+      <div class="row stack">
+        <div class="live" id="popups"></div>
+        <div class="info">Each sync opens Meeting Alarm on the watch for a few seconds (30 s at most), then the watch goes back to the watchface. The watch app must run to talk to the phone.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sub">Dry run</div>
+  <div class="card">
+    <div class="row" style="min-height:0;padding-bottom:4px"><div class="t" style="font-weight:500">Next alarms with these settings</div></div>
+    <ul class="plan" id="plan"></ul>
+    <div class="next" id="next"></div>
+    <div class="acts">
+      <button class="btn fill" id="test">Save and test on watch</button>
+      <button class="btn" id="save">Save</button>
+    </div>
+    <div class="info">Both close this page and sync the watch. The test alarm rings only while Meeting Alarm is open on the watch; the other settings also apply at its next sync.</div>
+  </div>
+</main>
+<script>
+var INPUT = /*@input@*/null;
+var PATTERNS = /*@patterns@*/[];
+var plan = (function () {
+  var module = { exports: {} };
+/*@plan.js@*/
+  return module.exports;
+})();
+
+(function () {
+  'use strict';
+
+  var CHOICES = {
+    leadS: [[0, '0 min'], [60, '1 min'], [120, '2 min'], [300, '5 min'], [600, '10 min']],
+    pattern: PATTERNS.map(function (p, id) { return [id, p.name]; }),
+    ringS: [[30, '30 s'], [60, '1 min'], [120, '2 min'], [300, '5 min']],
+    gapMs: [[1000, '1 s'], [2000, '2 s'], [5000, '5 s']],
+    activeEveryS: [[1800, '30 min'], [3600, '1 h'], [7200, '2 h'], [10800, '3 h']],
+    outsideEveryS: [[10800, 'Every 3 h'], [21600, 'Every 6 h']]
+  };
+  var REASON_TEXT = {
+    allDay: 'all-day event',
+    tooSoon: 'starts too soon',
+    sameMinute: 'same minute as the event above',
+    full: 'after ' + plan.MAX_ALARMS + ' alarms: a later sync adds it',
+    tooClose: 'within 60 s of the alarm before'
+  };
+  var S = plan.settingsWithDefaults(INPUT.settings);
+  S.mutedCalendars = S.mutedCalendars.slice();
+  var EVENTS = INPUT.events;
+
+  function $(id) { return document.getElementById(id); }
+  function each(selector, fn) { Array.prototype.forEach.call(document.querySelectorAll(selector), fn); }
+  function esc(text) {
+    return String(text).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function duration(seconds) { return seconds < 60 ? seconds + ' s' : seconds / 60 + ' min'; }
+  function clock(date) { return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+  function dayName(unixS) {
+    var date = new Date(unixS * 1000);
+    var today = new Date();
+    today.setHours(0, 0, 0, 0);
+    var days = Math.round((new Date(date).setHours(0, 0, 0, 0) - today) / 86400000);
+    if (days === 0) return 'Today';
+    if (days === 1) return 'Tomorrow';
+    return date.toLocaleDateString([], { weekday: 'short' });
+  }
+  function when(unixS) { return dayName(unixS) + ' ' + clock(new Date(unixS * 1000)); }
+
+  function drawPattern() {
+    var pattern = PATTERNS[S.pattern] || PATTERNS[0];
+    var on = pattern.segments.reduce(function (a, b) { return a + b; }, 0);
+    var total = on + S.gapMs;
+    var width = 330;
+    var x = 0;
+    var bars = '';
+    pattern.segments.forEach(function (ms, i) {
+      var w = ms / total * width;
+      if (i % 2 === 0) bars += '<rect x="' + x.toFixed(2) + '" y="6" width="' + Math.max(w, 0.9).toFixed(2) + '" height="20" rx="1"/>';
+      x += w;
+    });
+    var gapX = on / total * width;
+    var rounds = Math.ceil(S.ringS * 1000 / total);
+    $('pat').innerHTML =
+      '<svg viewBox="0 0 ' + width + ' 44" role="img" aria-label="' + esc(pattern.name) + ' vibration, one round">' +
+      '<line x1="0" y1="26" x2="' + width + '" y2="26" stroke="var(--line)" stroke-width="1"/>' +
+      '<g fill="var(--acc)">' + bars + '</g>' +
+      '<rect x="' + gapX.toFixed(2) + '" y="6" width="' + (width - gapX).toFixed(2) + '" height="20" fill="var(--c2)" rx="2"/>' +
+      (width - gapX > 64 ? '<text x="' + ((gapX + width) / 2).toFixed(1) + '" y="20" text-anchor="middle" font-size="11" fill="var(--ink3)">pause ' + S.gapMs / 1000 + ' s</text>' : '') +
+      '<text x="0" y="40" font-size="10.5" fill="var(--ink3)">0 s</text>' +
+      '<text x="' + width + '" y="40" font-size="10.5" text-anchor="end" fill="var(--ink3)">' + (total / 1000).toFixed(1) + ' s</text>' +
+      '</svg><div class="cap">' + esc(pattern.name) + ': ' + (on / 1000).toFixed(1) + ' s of on/off, then ' + S.gapMs / 1000 +
+      ' s pause. About ' + rounds + (rounds === 1 ? ' round' : ' rounds') + ' in ' + duration(S.ringS) + '.</div>';
+  }
+
+  function renderCalendars(calendars) {
+    if (INPUT.error) {
+      $('cals').innerHTML = '<div class="empty">Calendar not read: ' + esc(INPUT.error) + '</div>';
+      return;
+    }
+    if (!calendars.length) {
+      $('cals').innerHTML = '<div class="empty">No calendar has an event in the next 7 days.</div>';
+      return;
+    }
+    $('cals').innerHTML = calendars.map(function (c, i) {
+      return '<button class="row cal" role="checkbox" data-cal="' + i + '" aria-checked="' + !c.muted + '">' +
+        '<span class="cb"><b>✓</b></span><span class="txt"><span class="t" style="display:block">' + esc(c.name || 'Unnamed calendar') +
+        '</span><span class="s" style="display:block">' + c.count + (c.count === 1 ? ' event' : ' events') + ' in 7 days</span></span></button>';
+    }).join('');
+    each('.cal', function (button) {
+      button.addEventListener('click', function () {
+        var name = calendars[Number(button.getAttribute('data-cal'))].name;
+        var at = S.mutedCalendars.indexOf(name);
+        if (at === -1) S.mutedCalendars.push(name);
+        else S.mutedCalendars.splice(at, 1);
+        render();
+      });
+    });
+  }
+
+  function renderPlan() {
+    var nowS = Math.floor(Date.now() / 1000);
+    var offsetS = -new Date().getTimezoneOffset() * 60;
+    if (!S.enabled) {
+      $('plan').innerHTML = '<li class="skip msg"><span class="when">No alarm</span><span class="nm">Meeting alarms are off</span>' +
+        '<span class="mt">The watch shows "Meeting alarms are off".</span></li>';
+      $('next').textContent = 'No syncs while alarms are off.';
+      return;
+    }
+    var result = plan.dryRun(EVENTS, nowS, S, offsetS);
+    $('plan').innerHTML = result.rows.length ? result.rows.map(function (row) {
+      if (row.reason === null) {
+        return '<li><span class="when">' + esc(when(row.alarmTime)) + '</span><span class="nm">' + esc(row.alarmTitle) +
+          '</span><span class="mt">Starts ' + esc(clock(new Date(row.start * 1000))) + ' · ' + esc(row.calendar) + '</span></li>';
+      }
+      var why = row.reason === 'muted' ? row.calendar + ' is off'
+        : row.reason === 'tooSoon' && row.start <= nowS ? 'already started' : REASON_TEXT[row.reason];
+      var start = row.allDay ? dayName(row.start) + ', all day' : when(row.start);
+      return '<li class="skip"><span class="when">No alarm</span><span class="nm">' + esc(row.title || 'Meeting') +
+        '</span><span class="mt">' + esc(start + ' · ' + why) + '</span></li>';
+    }).join('') : '<li class="skip msg"><span class="when">No alarm</span><span class="nm">' +
+      (INPUT.error ? 'Calendar not read' : 'No events in the next 7 days') + '</span></li>';
+    $('next').textContent = result.alarms.length + ' of ' + plan.MAX_ALARMS + ' alarm slots used · next sync ' + when(result.refreshTime);
+  }
+
+  function render() {
+    document.body.classList.toggle('is-off', !S.enabled);
+    each('.sw', function (b) { b.setAttribute('aria-checked', String(!!S[b.getAttribute('data-k')])); });
+    each('.seg', function (g) {
+      var key = g.getAttribute('data-k');
+      Array.prototype.forEach.call(g.children, function (c) {
+        c.setAttribute('aria-pressed', String(Number(c.getAttribute('data-v')) === S[key]));
+      });
+    });
+    each('select', function (sel) { sel.value = S[sel.getAttribute('data-k')]; });
+    var calendars = plan.calendarList(EVENTS, S.mutedCalendars);
+    var on = calendars.filter(function (c) { return !c.muted; }).length;
+    $('master-sub').textContent = S.enabled
+      ? 'On. Rings ' + (S.leadS ? duration(S.leadS) + ' before' : 'at the start of') + ' each meeting' +
+        (calendars.length ? ' in ' + on + (on === 1 ? ' calendar' : ' calendars') : '') + '.'
+      : 'Off. Nothing rings until you turn this on.';
+    renderCalendars(calendars);
+    drawPattern();
+    var syncs = plan.syncsPerDay(S);
+    $('popups').innerHTML = S.enabled
+      ? 'About <b>' + (syncs.active + syncs.outside) + ' short pop-ups</b> on the watch a day: ' + syncs.active +
+        ' in active hours, ' + syncs.outside + ' outside.'
+      : 'No pop-ups: the watch stops syncing while alarms are off.';
+    renderPlan();
+  }
+
+  function close(test) {
+    var result = {};
+    Object.keys(plan.DEFAULT_SETTINGS).forEach(function (key) { result[key] = S[key]; });
+    result.test = test;
+    var json = encodeURIComponent(JSON.stringify(result));
+    // The emulator's phone (`pebble emu-app-config`) asks for its own return URL.
+    var returnTo = /[?&]return_to=([^&]*)/.exec(location.search);
+    location.href = returnTo ? decodeURIComponent(returnTo[1]) + json : 'pebblejs://close#' + json;
+  }
+
+  each('.seg', function (g) {
+    var key = g.getAttribute('data-k');
+    g.innerHTML = CHOICES[key].map(function (choice) {
+      return '<button class="chip" data-v="' + choice[0] + '">' + esc(choice[1]) + '</button>';
+    }).join('');
+    g.addEventListener('click', function (e) {
+      var chip = e.target.closest('.chip');
+      if (!chip) return;
+      S[key] = Number(chip.getAttribute('data-v'));
+      render();
+    });
+  });
+  each('select', function (sel) {
+    for (var h = 0; h < 24; h += 1) {
+      var option = document.createElement('option');
+      option.value = (h < 10 ? '0' : '') + h + ':00';
+      option.textContent = clock(new Date(2000, 0, 1, h)) + (h === 0 ? ' (midnight)' : h === 12 ? ' (noon)' : '');
+      sel.appendChild(option);
+    }
+    sel.addEventListener('change', function () {
+      S[sel.getAttribute('data-k')] = sel.value;
+      render();
+    });
+  });
+  each('.sw', function (b) {
+    b.addEventListener('click', function () {
+      var key = b.getAttribute('data-k');
+      S[key] = !S[key];
+      render();
+    });
+  });
+  $('test').addEventListener('click', function () { close(true); });
+  $('save').addEventListener('click', function () { close(false); });
+  render();
+  // The dry run moves with the clock while the page stays open.
+  setInterval(renderPlan, 30000);
+})();
+</script>
+</body>
+</html>

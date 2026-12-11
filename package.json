@@ -26,6 +26,9 @@
     "watchapp": {
       "watchface": false
     },
+    "capabilities": [
+      "configurable"
+    ],
     "usesPermissions": [
       "Calendar"
     ],
@@ -38,7 +41,14 @@
       "SYNC_DONE",
       "ALARM_COUNT",
       "REFRESH_TIME",
-      "SYNC_ERROR"
+      "SYNC_ERROR",
+      "ENABLED",
+      "PATTERN",
+      "RING_S",
+      "GAP_MS",
+      "BACKLIGHT",
+      "SNOOZE",
+      "TEST_ALARM"
     ],
     "resources": {
       "media": []

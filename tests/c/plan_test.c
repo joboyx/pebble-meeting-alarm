@@ -50,40 +50,95 @@ static Plan plan_with_alarms(const int32_t *alarm_times, uint8_t count) {
 }
 
 static void test_fallback_refresh_time(void) {
-  // No alarms: now + 20 min.
+  // No alarms: now + 20 min (1767226800).
   const Plan empty = plan_with_alarms(NULL, 0);
-  CHECK_TIME(plan_fallback_refresh_time(&empty, NOW), 1767226800);
+  CHECK_TIME(plan_fallback_refresh_time(&empty, NOW, 0), 1767226800);
 
-  // An alarm exactly 60 s away does not move the refresh.
-  const int32_t clear[] = {1767226740, 1767226860};
+  // An alarm 120 s before (its start 60 s before) and one 60 s after do not
+  // move the refresh.
+  const int32_t clear[] = {1767226680, 1767226860};
   const Plan clear_plan = plan_with_alarms(clear, 2);
-  CHECK_TIME(plan_fallback_refresh_time(&clear_plan, NOW), 1767226800);
+  CHECK_TIME(plan_fallback_refresh_time(&clear_plan, NOW, 0), 1767226800);
 
-  // An alarm 30 s after now + 20 min: the refresh moves to that alarm + 60 s.
+  // An alarm 30 s after now + 20 min: the refresh moves to that alarm + 60 s,
+  // which is the meeting start, so it moves 60 s past the start.
   const int32_t after[] = {1767226830};
   const Plan after_plan = plan_with_alarms(after, 1);
-  CHECK_TIME(plan_fallback_refresh_time(&after_plan, NOW), 1767226890);
+  CHECK_TIME(plan_fallback_refresh_time(&after_plan, NOW, 0), 1767226950);
 
-  // An alarm 30 s before now + 20 min: the refresh still moves forward.
-  const int32_t before[] = {1767226770};
-  const Plan before_plan = plan_with_alarms(before, 1);
-  CHECK_TIME(plan_fallback_refresh_time(&before_plan, NOW), 1767226830);
+  // A meeting that starts 30 s before now + 20 min: a snooze rings then, so
+  // the refresh moves to the start + 60 s.
+  const int32_t start_before[] = {1767226710};
+  const Plan start_before_plan = plan_with_alarms(start_before, 1);
+  CHECK_TIME(plan_fallback_refresh_time(&start_before_plan, NOW, 0), 1767226830);
 
-  // Chained move: the first move lands within 60 s of the next alarm, so the
-  // refresh moves again; the third alarm is far enough away.
-  const int32_t chained[] = {1767226790, 1767226860, 1767227100};
-  const Plan chained_plan = plan_with_alarms(chained, 3);
-  CHECK_TIME(plan_fallback_refresh_time(&chained_plan, NOW), 1767226920);
+  // A pending snooze 30 s after now + 20 min moves the refresh past it.
+  CHECK_TIME(plan_fallback_refresh_time(&empty, NOW, 1767226830), 1767226890);
+}
+
+static void test_clear_refresh_time(void) {
+  // Chained moves: past the first alarm and its start, then past a snooze
+  // that the moved refresh now hits.
+  const int32_t alarms[] = {1767229170};
+  const Plan plan = plan_with_alarms(alarms, 1);
+  CHECK_TIME(plan_clear_refresh_time(&plan, 1767229200, 1767229320), 1767229380);
+  // A refresh clear of everything stays.
+  CHECK_TIME(plan_clear_refresh_time(&plan, 1767232800, 1767229320), 1767232800);
 }
 
 static void test_plan_is_complete(void) {
   CHECK(plan_is_complete(0x0, 0));
   CHECK(plan_is_complete(0x7, 3));
   CHECK(!plan_is_complete(0x5, 3));       // index 1 missing
-  CHECK(plan_is_complete(0x7f, 7));
-  CHECK(!plan_is_complete(0x3f, 7));      // index 6 missing
-  CHECK(!plan_is_complete(0xff, 8));      // more alarms than wakeup slots
+  CHECK(plan_is_complete(0x3f, 6));
+  CHECK(!plan_is_complete(0x1f, 6));      // index 5 missing
+  CHECK(!plan_is_complete(0x7f, 7));      // 7 alarms leave no wakeup for the snooze
   CHECK(!plan_is_complete(0x0, -1));
+}
+
+static void test_snooze_time(void) {
+  // Lead 60 s: the snooze rings at the meeting start.
+  const Alarm lead = {.alarm_time = 1767229140, .meeting_start = 1767229200};
+  CHECK_TIME(plan_snooze_time(&lead, 1767229145), 1767229200);
+  // The meeting starts in 30 s or less: no snooze, Up dismisses.
+  CHECK_TIME(plan_snooze_time(&lead, 1767229170), 0);
+  // Lead 0, or an alarm that is a snooze already: it rings at the start.
+  const Alarm at_start = {.alarm_time = 1767229200, .meeting_start = 1767229200};
+  CHECK_TIME(plan_snooze_time(&at_start, 1767229140), 0);
+}
+
+static void test_snooze_check(void) {
+  // Alarms at 9:59 and 10:00 UTC+0 (1767261540, 1767261600); now is 9:59:05.
+  const int32_t times[] = {1767261540, 1767261600};
+  Plan plan = plan_with_alarms(times, 2);
+  plan.refresh_time = 1767265200;
+  const time_t now = 1767261545;
+
+  // Snoozing the 9:59 alarm to 10:00 hits the pending 10:00 alarm.
+  CHECK(plan_snooze_check(&plan, 1767261600, 0, now) == PLAN_SNOOZE_REFUSED);
+  // 60 s from every pending wakeup is clear; the 9:59 alarm already rang.
+  CHECK(plan_snooze_check(&plan, 1767261660, 0, now) == PLAN_SNOOZE_OK);
+  // Within 60 s of the refresh.
+  CHECK(plan_snooze_check(&plan, 1767265170, 0, now) == PLAN_SNOOZE_REFUSED);
+  // No snooze time, or one within 30 s of now: Up dismisses.
+  CHECK(plan_snooze_check(&plan, 0, 0, now) == PLAN_SNOOZE_NONE);
+  CHECK(plan_snooze_check(&plan, now + 30, 0, now) == PLAN_SNOOZE_NONE);
+}
+
+static void test_snooze_check_pending_snooze(void) {
+  // No plan alarms; the refresh is far ahead. Now is 10:00:00 UTC+0.
+  Plan plan = plan_with_alarms(NULL, 0);
+  plan.refresh_time = 1767265200;
+  const time_t now = 1767261600;
+
+  // A snooze of an earlier alarm rings at 10:30: a second snooze to 10:15,
+  // far from every wakeup, would overwrite the one stored snooze.
+  CHECK(plan_snooze_check(&plan, 1767262500, 1767263400, now) == PLAN_SNOOZE_REFUSED);
+  // The stored snooze rang at 9:59 (at or before now): its wakeup is gone.
+  CHECK(plan_snooze_check(&plan, 1767262500, 1767261540, now) == PLAN_SNOOZE_OK);
+  CHECK(plan_snooze_check(&plan, 1767262500, 1767261600, now) == PLAN_SNOOZE_OK);
+  // A pending snooze does not turn "no snooze possible" into a refusal.
+  CHECK(plan_snooze_check(&plan, 0, 1767263400, now) == PLAN_SNOOZE_NONE);
 }
 
 static void test_plan_alarm_for_cookie(void) {
@@ -103,8 +158,12 @@ static void test_plan_alarm_for_cookie(void) {
 
 int main(void) {
   test_fallback_refresh_time();
+  test_clear_refresh_time();
   test_plan_is_complete();
   test_plan_alarm_for_cookie();
+  test_snooze_time();
+  test_snooze_check();
+  test_snooze_check_pending_snooze();
   if (s_failures) {
     fprintf(stderr, "plan_test: %d of %d checks failed\n", s_failures, s_checks);
     return 1;

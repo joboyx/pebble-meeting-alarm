@@ -12,3 +12,8 @@
  * @param plan The committed plan.
  */
 void glance_update(const Plan *plan);
+
+/**
+ * Rewrites the launcher glance to one "Alarms off" slice.
+ */
+void glance_update_off(void);

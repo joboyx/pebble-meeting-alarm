@@ -1,6 +1,6 @@
 # Calendar sync
 
-Each launch of the app asks the phone for a new plan. The phone reads the Pebble app's Calendar plugin, plans at most 7 alarms plus a refresh time, and sends them. The watch commits the plan (wakeups, storage, glance) only when the plan is complete. The message contract is `docs/protocol.md`.
+Each launch of the app asks the phone for a new plan. The phone reads the Pebble app's Calendar plugin, plans at most 6 alarms (7 before v1.1.0) plus a refresh time, and sends them. Added in v1.1.0: it plans with the settings saved in the settings page, or the defaults when none are saved. The watch commits the plan (wakeups, storage, glance) only when the plan is complete. The message contract is `docs/protocol.md`.
 
 ## Sub-features
 

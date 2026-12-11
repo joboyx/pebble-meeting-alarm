@@ -11,12 +11,19 @@
 typedef void (*SyncFinishedHandler)(bool committed);
 
 /**
- * Opens AppMessage and registers the handler. Call once at app start,
+ * Called when the phone sends TEST_ALARM (the user pressed "Save and test on
+ * watch" in the settings page).
+ */
+typedef void (*SyncTestAlarmHandler)(void);
+
+/**
+ * Opens AppMessage and registers the handlers. Call once at app start,
  * before sync_start().
  *
  * @param on_finished Called each time a sync ends.
+ * @param on_test_alarm Called when the phone asks for a test alarm.
  */
-void sync_init(SyncFinishedHandler on_finished);
+void sync_init(SyncFinishedHandler on_finished, SyncTestAlarmHandler on_test_alarm);
 
 /**
  * Sends REQUEST_SYNC to the phone (retried on outbox failure) and commits

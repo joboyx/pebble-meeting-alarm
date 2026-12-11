@@ -2,18 +2,22 @@
 
 #include <pebble.h>
 
+#include "store.h"
+
 /**
  * Called when the ringer stops by itself because the ring limit passed.
  */
 typedef void (*RingerTimeoutHandler)(void);
 
 /**
- * Starts ringing: repeats the alarm vibration with the backlight on until
- * ringer_stop() or the 2-minute limit. Restarts the ring when it already runs.
+ * Starts ringing: repeats the chosen vibration pattern, with the chosen pause
+ * between rounds and the backlight on when chosen, until ringer_stop() or the
+ * ring limit. Restarts the ring when it already runs.
  *
+ * @param settings The pattern, ring limit, pause and backlight to use; copied.
  * @param on_timeout Called once when the limit stops the ring.
  */
-void ringer_start(RingerTimeoutHandler on_timeout);
+void ringer_start(const AlarmSettings *settings, RingerTimeoutHandler on_timeout);
 
 /**
  * Stops the vibration and the forced backlight. No-op when not ringing.
