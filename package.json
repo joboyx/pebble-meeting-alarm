@@ -52,7 +52,14 @@
       "PATTERN_PICK"
     ],
     "resources": {
-      "media": []
+      "media": [
+        {
+          "type": "bitmap",
+          "name": "IMAGE_LAUNCHER_ICON",
+          "file": "images/launcher-icon-25.png",
+          "menuIcon": true
+        }
+      ]
     }
   }
 }
