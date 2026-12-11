@@ -48,7 +48,8 @@
       "GAP_MS",
       "BACKLIGHT",
       "SNOOZE",
-      "TEST_ALARM"
+      "TEST_ALARM",
+      "PATTERN_PICK"
     ],
     "resources": {
       "media": []

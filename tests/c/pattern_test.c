@@ -47,10 +47,40 @@ static void test_round_length(void) {
   CHECK(pattern_ms(pattern_get(1)) == 3500);
 }
 
+static void test_preview_round(void) {
+  // Pulse: its 7 steps of 0.5 s, 3.5 s in all: no pause after the last pulse.
+  const PatternRound pulse = pattern_round(1);
+  CHECK(pulse.num_segments == 7);
+  CHECK(pulse.durations[0] == 500 && pulse.durations[6] == 500);
+  CHECK(pulse.ms == 3500);
+  // Nudge: tap, 150 ms, tap.
+  const PatternRound nudge = pattern_round(4);
+  CHECK(nudge.num_segments == 3);
+  CHECK(nudge.ms == 550);
+  // Reveille: the longest table, still one call within the firmware's step limit.
+  const PatternRound reveille = pattern_round(0);
+  CHECK(reveille.num_segments == 123);
+  CHECK(reveille.ms == 15105);
+  // An id the table does not have plays Reveille.
+  CHECK(pattern_round(5).num_segments == 123);
+}
+
+static void test_rounds_end_on_vibration(void) {
+  // Steps alternate on/off from on: an odd count ends on a vibration, so no
+  // pause trails a preview or delays the alarm's own pause.
+  for (int32_t id = 0; id < (int32_t)pattern_count(); id++) {
+    const PatternRound round = pattern_round(id);
+    CHECK(round.num_segments <= PATTERN_MAX_SEGMENTS);
+    CHECK(round.num_segments % 2 == 1);
+  }
+}
+
 int main(void) {
   test_ids();
   test_firmware_limits();
   test_round_length();
+  test_preview_round();
+  test_rounds_end_on_vibration();
   if (s_failures) {
     fprintf(stderr, "pattern_test: %d of %d checks failed\n", s_failures, s_checks);
     return 1;

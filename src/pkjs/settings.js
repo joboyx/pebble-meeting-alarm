@@ -2,14 +2,17 @@
 
 /*
  * Pure helpers for the settings page round trip: build the page URL with its
- * input, and read the page's result. No Pebble globals. ES5 syntax to match
- * the PebbleKit JS runtime.
+ * input, read the page's result, and apply a vibration picked on the watch.
+ * No Pebble globals. ES5 syntax to match the PebbleKit JS runtime.
  */
 
 var plan = require('./plan');
 
 // Placeholder in the page template that receives the page input as JSON.
 var INPUT_SLOT = '/*@input@*/null';
+// Number of vibration patterns in the watch's table (src/c/pattern.c); a
+// test keeps the two in step.
+var PATTERN_COUNT = 5;
 
 /**
  * Builds the data URL that opens the settings page with its input.
@@ -48,14 +51,40 @@ function parseSettingsResponse(response) {
   } catch (notJson) {
     data = JSON.parse(decodeURIComponent(response));
   }
+  return { settings: knownSettings(data), test: data.test === true };
+}
+
+/**
+ * Keeps only the keys of DEFAULT_SETTINGS: what the phone saves.
+ */
+function knownSettings(data) {
   var settings = {};
   Object.keys(plan.DEFAULT_SETTINGS).forEach(function (key) {
     if (data[key] !== undefined) settings[key] = data[key];
   });
-  return { settings: settings, test: data.test === true };
+  return settings;
+}
+
+/**
+ * Applies the vibration the user picked on the watch (PATTERN_PICK) to the
+ * saved settings, so the settings page shows it next time.
+ *
+ * @param {(Object|null)} saved - The saved settings, null when none were saved.
+ * @param {*} pattern - The PATTERN_PICK value the watch sent.
+ * @returns {(Object|null)} The settings to save, as a page save keeps them;
+ *   null when pattern is no PATTERN id of the watch.
+ */
+function settingsWithPick(saved, pattern) {
+  if (typeof pattern !== 'number' || pattern % 1 !== 0 || pattern < 0 || pattern >= PATTERN_COUNT) {
+    return null;
+  }
+  var settings = knownSettings(saved || {});
+  settings.pattern = pattern;
+  return settings;
 }
 
 module.exports = {
   settingsPageUrl: settingsPageUrl,
-  parseSettingsResponse: parseSettingsResponse
+  parseSettingsResponse: parseSettingsResponse,
+  settingsWithPick: settingsWithPick
 };

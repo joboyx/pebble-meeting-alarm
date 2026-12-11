@@ -5,18 +5,22 @@
 static AppTimer *s_repeat_timer;
 static AppTimer *s_limit_timer;
 static RingerTimeoutHandler s_on_timeout;
-static const Pattern *s_pattern;
+static PatternRound s_round;
 static uint32_t s_gap_ms;
 static bool s_backlight;
 
-static void prv_vibrate(void *context) {
-  const VibePattern pattern = {
-    .durations = s_pattern->segments,
-    .num_segments = s_pattern->count,
-  };
+// Replaces any running vibration with one round of a pattern.
+static void prv_play(const PatternRound *round) {
   vibes_cancel();
-  vibes_enqueue_custom_pattern(pattern);
-  s_repeat_timer = app_timer_register(pattern_ms(s_pattern) + s_gap_ms, prv_vibrate, NULL);
+  vibes_enqueue_custom_pattern((VibePattern){
+    .durations = round->durations,
+    .num_segments = round->num_segments,
+  });
+}
+
+static void prv_vibrate(void *context) {
+  prv_play(&s_round);
+  s_repeat_timer = app_timer_register(s_round.ms + s_gap_ms, prv_vibrate, NULL);
 }
 
 static void prv_limit_reached(void *context) {
@@ -28,7 +32,7 @@ static void prv_limit_reached(void *context) {
 void ringer_start(const AlarmSettings *settings, RingerTimeoutHandler on_timeout) {
   ringer_stop();
   s_on_timeout = on_timeout;
-  s_pattern = pattern_get(settings->pattern);
+  s_round = pattern_round(settings->pattern);
   s_gap_ms = settings->gap_ms;
   s_backlight = settings->backlight;
   if (s_backlight) {
@@ -52,4 +56,15 @@ void ringer_stop(void) {
   if (s_backlight) {
     light_enable(false);
   }
+}
+
+void ringer_preview(int32_t pattern) {
+  const PatternRound round = pattern_round(pattern);
+  prv_play(&round);
+  APP_LOG(APP_LOG_LEVEL_INFO, "Vibe preview: pattern %ld, %lu steps, %lu ms", (long)pattern,
+          (unsigned long)round.num_segments, (unsigned long)round.ms);
+}
+
+void ringer_preview_stop(void) {
+  vibes_cancel();
 }

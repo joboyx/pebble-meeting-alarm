@@ -22,6 +22,7 @@
 
 static SyncFinishedHandler s_on_finished;
 static SyncTestAlarmHandler s_on_test_alarm;
+static SyncPickHandler s_on_pick;
 static bool s_running;
 // true once a message of the phone arrived during this sync.
 static bool s_answered;
@@ -261,7 +262,26 @@ static void prv_inbox_dropped(AppMessageResult reason, void *context) {
   APP_LOG(APP_LOG_LEVEL_WARNING, "Sync: inbox dropped a message: %d", (int)reason);
 }
 
+static void prv_pick_saved(int32_t pattern) {
+  AlarmSettings settings;
+  store_load_settings(&settings);
+  settings.pattern = pattern;
+  store_save_settings(&settings);
+  APP_LOG(APP_LOG_LEVEL_INFO, "Pattern pick %ld: phone ACK, stored", (long)pattern);
+  s_on_pick(pattern, true);
+}
+
+static void prv_pick_failed(int32_t pattern, AppMessageResult reason) {
+  APP_LOG(APP_LOG_LEVEL_WARNING, "Pattern pick %ld not saved: %d", (long)pattern, (int)reason);
+  s_on_pick(pattern, false);
+}
+
 static void prv_outbox_sent(DictionaryIterator *iter, void *context) {
+  const Tuple *pick = dict_find(iter, MESSAGE_KEY_PATTERN_PICK);
+  if (pick) {
+    prv_pick_saved(prv_int(pick));
+    return;
+  }
   // An ACK does not prove the phone's JS got the request: send it again
   // until the phone's first message arrives.
   if (s_running && !s_answered) {
@@ -270,6 +290,11 @@ static void prv_outbox_sent(DictionaryIterator *iter, void *context) {
 }
 
 static void prv_outbox_failed(DictionaryIterator *iter, AppMessageResult reason, void *context) {
+  const Tuple *pick = dict_find(iter, MESSAGE_KEY_PATTERN_PICK);
+  if (pick) {
+    prv_pick_failed(prv_int(pick), reason);
+    return;
+  }
   prv_request_failed(reason);
 }
 
@@ -296,4 +321,17 @@ void sync_start(void) {
 
 bool sync_is_running(void) {
   return s_running;
+}
+
+void sync_pick_pattern(int32_t pattern, SyncPickHandler on_done) {
+  s_on_pick = on_done;
+  DictionaryIterator *iter;
+  AppMessageResult result = app_message_outbox_begin(&iter);
+  if (result == APP_MSG_OK) {
+    dict_write_int32(iter, MESSAGE_KEY_PATTERN_PICK, pattern);
+    result = app_message_outbox_send();
+  }
+  if (result != APP_MSG_OK) {
+    prv_pick_failed(pattern, result);
+  }
 }

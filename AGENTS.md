@@ -8,18 +8,19 @@ Meeting Alarm: a Pebble C watchapp plus PebbleKit JS, one platform: `emery` (Peb
 | ---------------------- | -------------------------------------------------------------------- |
 | `package.json`         | Pebble manifest (`pebble` section): UUID, `messageKeys`, `Calendar` permission; npm scripts |
 | `src/c/main.c`         | Watch entry: launch reason → screen, exit rules after a wakeup launch |
-| `src/c/sync.c`         | AppMessage: REQUEST_SYNC with retries, settings message (Off cancels every wakeup), plan buffer, commit (wakeups, storage, glance), TEST_ALARM |
+| `src/c/sync.c`         | AppMessage: REQUEST_SYNC with retries, settings message (Off cancels every wakeup), plan buffer, commit (wakeups, storage, glance), TEST_ALARM, PATTERN_PICK (stored on the phone's ACK) |
 | `src/c/store.c`        | Persistent storage of the committed plan, last sync time, last error, alarm settings, the one snoozed alarm |
 | `src/c/plan.c`         | Plan types, wakeup cookies, pure checks (plan complete, alarm for cookie, refresh time moved clear of the other wakeups, snooze time and snooze check) |
-| `src/c/pattern.c`      | Vibration pattern tables in PATTERN id order; `scripts/build-settings-page.js` reads them for the page |
-| `src/c/ringer.c`       | Repeating vibration in the chosen pattern, pause between repeats, ring length limit, optional backlight |
+| `src/c/pattern.c`      | Vibration pattern tables in PATTERN id order, one round of a pattern (pure); `scripts/build-settings-page.js` reads the tables for the page |
+| `src/c/ringer.c`       | Repeating vibration in the chosen pattern, pause between repeats, ring length limit, optional backlight; one-round preview |
 | `src/c/alarm_window.c` | Alarm screen (title, start time; Up snoozes to the meeting start, the other buttons dismiss; touch does not) |
-| `src/c/main_window.c`  | Upcoming alarms list, sync status footer with the next sync, off screen, Select long press = test alarm |
+| `src/c/main_window.c`  | Upcoming alarms list, sync status footer with the next sync, off screen, Select long press = test alarm, Down long press = Vibrations screen |
+| `src/c/vibration_window.c` | Vibrations screen: the patterns, the one in use marked; Select plays one round, Select long press sends PATTERN_PICK |
 | `src/c/glance.c`, `format.c` | Launcher glance slices (next alarm, "No meetings", "Alarms off"); 12/24 h time text |
-| `src/pkjs/index.js`    | Phone glue: Calendar plugin read, AppMessage send, settings page open and save |
+| `src/pkjs/index.js`    | Phone glue: Calendar plugin read, AppMessage send, settings page open and save, PATTERN_PICK save |
 | `src/pkjs/plan.js`     | Pure alarm planner, settings defaults, next sync time, dry run and message encoding (no Pebble globals) |
 | `src/pkjs/calendar.js` | Pure Calendar plugin envelope reader                                 |
-| `src/pkjs/settings.js` | Pure settings page round trip: builds the `data:` URL with the page input, parses the page result |
+| `src/pkjs/settings.js` | Pure settings page round trip: builds the `data:` URL with the page input, parses the page result, applies a pattern picked on the watch |
 | `src/settings/settings.html` | Settings page template (the build inlines `plan.js` and the patterns) |
 | `tests/*.test.js`      | `node --test` unit tests for the pure JS modules and the release workflows |
 | `tests/c/`             | Host-compiled C tests for the pure C checks and the vibration patterns (`make -C tests/c`) |

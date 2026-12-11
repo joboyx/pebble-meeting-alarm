@@ -17,6 +17,14 @@ typedef void (*SyncFinishedHandler)(bool committed);
 typedef void (*SyncTestAlarmHandler)(void);
 
 /**
+ * Called when a pattern pick ends.
+ *
+ * @param pattern The pattern id that was sent.
+ * @param saved true when the phone ACKed it and the watch stored it.
+ */
+typedef void (*SyncPickHandler)(int32_t pattern, bool saved);
+
+/**
  * Opens AppMessage and registers the handlers. Call once at app start,
  * before sync_start().
  *
@@ -37,3 +45,15 @@ void sync_start(void);
  * @return true from sync_start() until the sync ends.
  */
 bool sync_is_running(void);
+
+/**
+ * Sends PATTERN_PICK to the phone, which saves the pattern in its settings.
+ * Only after the phone ACKs does the watch store the pattern: the phone's
+ * settings come back with every sync, so a pattern the phone did not save
+ * would not last.
+ *
+ * @param pattern The pattern id (pattern.h).
+ * @param on_done Called once: saved on the ACK, not saved when the message
+ *   cannot be sent or the phone does not ACK it (the stored pattern stays).
+ */
+void sync_pick_pattern(int32_t pattern, SyncPickHandler on_done);

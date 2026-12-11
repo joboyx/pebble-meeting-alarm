@@ -66,3 +66,12 @@ uint32_t pattern_ms(const Pattern *pattern) {
   }
   return total;
 }
+
+PatternRound pattern_round(int32_t id) {
+  const Pattern *pattern = pattern_get(id);
+  return (PatternRound){
+    .durations = pattern->segments,
+    .num_segments = (uint32_t)pattern->count,
+    .ms = pattern_ms(pattern),
+  };
+}
