@@ -7,6 +7,8 @@
  * fail when a check job leaves the gate, when a check job sets
  * continue-on-error, when release.yml gets a trigger of its own, or when the
  * release push loses the deploy key that the main ruleset lets through.
+ * They also guard the store upload: release.yml only starts publish.yml, a
+ * top-level workflow, and only publish.yml can mint a store token.
  */
 
 const test = require('node:test');
@@ -17,6 +19,7 @@ const path = require('node:path');
 const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
 const CI_YML = fs.readFileSync(path.join(WORKFLOWS, 'ci.yml'), 'utf8');
 const RELEASE_YML = fs.readFileSync(path.join(WORKFLOWS, 'release.yml'), 'utf8');
+const PUBLISH_YML = fs.readFileSync(path.join(WORKFLOWS, 'publish.yml'), 'utf8');
 
 // Jobs of ci.yml that are not checks: the gate and the release call.
 const RELEASE_JOBS = ['release-gate', 'release'];
@@ -104,6 +107,7 @@ function jobPermissions(body) {
 
 const ciJobs = jobs(CI_YML);
 const releaseJobs = jobs(RELEASE_YML);
+const publishJobs = jobs(PUBLISH_YML);
 const checkJobs = [...ciJobs.keys()].filter((name) => !RELEASE_JOBS.includes(name));
 
 test('ci.yml runs the repo gate in its checks job', () => {
@@ -167,6 +171,7 @@ test('release.yml pushes with the release deploy key from the main-only release 
   assert.ok(release.includes('run: git push --atomic origin HEAD:main "v${VERSION}"'));
   // Only the job that pushes gets the key.
   assert.ok(!releaseJobs.get('publish').includes('RELEASE_DEPLOY_KEY'));
+  assert.ok(!PUBLISH_YML.includes('RELEASE_DEPLOY_KEY'));
 });
 
 test('release.yml has no trigger of its own', () => {
@@ -197,15 +202,46 @@ test('release.yml publishes to the store only after a release and only when PEBB
   assert.match(releaseJobs.get('release'), /^ {6}version: \$\{\{ steps\.tag\.outputs\.version \}\}$/m);
 });
 
-test('the store publish job gets only a read token and an OIDC token', () => {
-  assert.deepEqual(jobPermissions(releaseJobs.get('publish')), ['contents: read', 'id-token: write']);
+test('release.yml starts publish.yml on main for the new version and uploads nothing itself', () => {
+  const publish = releaseJobs.get('publish');
+
+  assert.match(publish, /^ {6}VERSION: \$\{\{ needs\.release\.outputs\.version \}\}$/m);
+  assert.ok(publish.includes('run: gh workflow run publish.yml -R "$GITHUB_REPOSITORY" --ref main -f "version=${VERSION}"'));
+  // The store token and the upload live only in publish.yml.
+  assert.ok(!RELEASE_YML.includes('appstore-api.repebble.com'));
+  assert.ok(!RELEASE_YML.includes('ACTIONS_ID_TOKEN_REQUEST'));
+});
+
+test('publish.yml starts only by hand or by dispatch, with a required version', () => {
+  assert.deepEqual(topLevelBlock(PUBLISH_YML, 'on'), [
+    'workflow_dispatch:',
+    'inputs:',
+    'version:',
+    'description: Version of the GitHub Release to upload, without the v (for example 1.7.0)',
+    'required: true',
+    'type: string'
+  ]);
+  assert.deepEqual([...publishJobs.keys()], ['publish']);
+  // The input reaches the shell only as an environment variable.
+  assert.match(publishJobs.get('publish'), /^ {6}VERSION: \$\{\{ inputs\.version \}\}$/m);
+  assert.equal(PUBLISH_YML.match(/inputs\.version/g).length, 1);
+});
+
+test('only the publish.yml job can mint a store token; the release chain gets only what it needs', () => {
+  // No default token for publish.yml: its one job sets its own.
+  assert.match(PUBLISH_YML, /^permissions: \{\}$/m);
+  assert.deepEqual(jobPermissions(publishJobs.get('publish')), ['contents: read', 'id-token: write']);
+  assert.deepEqual(jobPermissions(releaseJobs.get('publish')), ['actions: write']);
   assert.deepEqual(jobPermissions(releaseJobs.get('release')), ['contents: write']);
   // A called job never gets more than its caller job: the caller grants both.
-  assert.deepEqual(jobPermissions(ciJobs.get('release')), ['contents: write', 'id-token: write']);
+  assert.deepEqual(jobPermissions(ciJobs.get('release')), ['actions: write', 'contents: write']);
+  assert.ok(!CI_YML.includes('id-token:'));
+  assert.ok(!RELEASE_YML.includes('id-token:'));
+  assert.match(publishJobs.get('publish'), /^ {4}timeout-minutes: \d+$/m);
 });
 
 test('the store publish job uploads the released .pbw of this repo to the one existing store app', () => {
-  const publish = releaseJobs.get('publish');
+  const publish = publishJobs.get('publish');
   const storeUrls = publish.match(/https:\/\/appstore-api\.repebble\.com\S*/g);
 
   assert.ok(publish.includes('gh release download "v${VERSION}" -R "$GITHUB_REPOSITORY" --pattern meeting-alarm.pbw'));
@@ -219,19 +255,39 @@ test('the store publish job uploads the released .pbw of this repo to the one ex
 });
 
 test('the store publish job sends the bearer token from a GitHub OIDC token for the store audience, masked first', () => {
-  const publish = releaseJobs.get('publish');
+  const publish = publishJobs.get('publish');
   const mint = publish.indexOf('"$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://appstore-api.repebble.com" | jq -r .value)');
   const mask = publish.indexOf('echo "::add-mask::${token}"');
   const use = publish.indexOf('-H "Authorization: Bearer ${token}"');
 
   assert.ok(mint !== -1 && mask !== -1 && use !== -1, 'mint, mask and use of the store token');
   assert.ok(mint < mask && mask < use, 'the token is masked before its first use');
-  // No stored store secret: the only secret is the job's own GITHUB_TOKEN.
-  assert.deepEqual(publish.match(/secrets\.\w+/g), ['secrets.GITHUB_TOKEN']);
+  // No stored store secret: the job uses only its own GITHUB_TOKEN.
+  assert.equal(PUBLISH_YML.match(/secrets\./g), null);
+  assert.match(publish, /^ {6}GH_TOKEN: \$\{\{ github\.token \}\}$/m);
+});
+
+test('the store publish job prints the token claims, never the token', () => {
+  const publish = publishJobs.get('publish');
+  const mask = publish.indexOf('echo "::add-mask::${token}"');
+  const claims = publish.indexOf("| jq '{repository, ref, workflow_ref, job_workflow_ref, event_name, aud}'");
+  const use = publish.indexOf('-H "Authorization: Bearer ${token}"');
+
+  assert.ok(mask < claims && claims < use, 'claims print after the mask and before the upload');
+  // Only the payload, the middle part of the JWT, is decoded.
+  assert.ok(publish.includes(`payload=$(printf '%s' "$token" | cut -d. -f2 | tr '_-' '/+')`));
+  assert.ok(publish.includes(`printf '%s' "$payload" | base64 -d \\`));
+  // Every use of the token: mask, payload cut, bearer header. None prints it.
+  const uses = publish.split('\n').filter((line) => /\$\{?token\b/.test(line)).map((line) => line.trim());
+  assert.deepEqual(uses, [
+    'echo "::add-mask::${token}"',
+    `payload=$(printf '%s' "$token" | cut -d. -f2 | tr '_-' '/+')`,
+    '-H "Authorization: Bearer ${token}" \\'
+  ]);
 });
 
 test('the store publish job sends text fields with --form-string and only the .pbw as a file', () => {
-  const publish = releaseJobs.get('publish');
+  const publish = publishJobs.get('publish');
 
   assert.ok(publish.includes('--form-string "version=${VERSION}"'));
   assert.ok(publish.includes('--form-string "releaseNotes=$(cat "$RUNNER_TEMP/store/release-notes.md")"'));
@@ -242,7 +298,7 @@ test('the store publish job sends text fields with --form-string and only the .p
 });
 
 test('the store publish job fails on a non-2xx upload response and shows its status and body', () => {
-  const publish = releaseJobs.get('publish');
+  const publish = publishJobs.get('publish');
 
   assert.ok(publish.includes("-w '%{http_code}'"));
   assert.ok(publish.includes('echo "HTTP ${status}"'));
@@ -250,12 +306,15 @@ test('the store publish job fails on a non-2xx upload response and shows its sta
   assert.match(publish, /^\s*\[\[ "\$status" == 2\?\? \]\]$/m);
 });
 
-test('the store publish job, which can mint a store token, runs no checkout and no action', () => {
+test('the store publish job, which can mint a store token, runs no checkout, no action and no SDK', () => {
   // The store's advice: build in a job without id-token, so no dependency
   // can mint a store token. The publish job runs only its own shell steps.
+  assert.ok(!/^\s*(- )?uses:/m.test(PUBLISH_YML));
+  assert.ok(!/pebble-sdk|setup-node|npm |pip |uv /.test(PUBLISH_YML));
+  // The release.yml job that starts it runs no action either.
   assert.ok(!/^\s*(- )?uses:/m.test(releaseJobs.get('publish')));
 });
 
-test('ci.yml and release.yml are the only workflows, so no push or tag starts a release', () => {
-  assert.deepEqual(fs.readdirSync(WORKFLOWS).sort(), ['ci.yml', 'release.yml']);
+test('ci.yml, publish.yml and release.yml are the only workflows, so no push or tag starts a release or an upload', () => {
+  assert.deepEqual(fs.readdirSync(WORKFLOWS).sort(), ['ci.yml', 'publish.yml', 'release.yml']);
 });

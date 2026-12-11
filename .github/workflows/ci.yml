@@ -237,9 +237,10 @@ jobs:
           fi
 
   # The called workflow's jobs ask for contents: write (release) and
-  # id-token: write (publish), so this caller job must grant both: a called
-  # job can never get more than its caller job has. Each called job sets
-  # only the permissions it needs.
+  # actions: write (publish, which starts publish.yml), so this caller job
+  # must grant both: a called job can never get more than its caller job has.
+  # Each called job sets only the permissions it needs. No job here mints a
+  # store token: that runs in publish.yml.
   # !cancelled(): with no status check, a job is skipped when any job up its
   # needs chain was skipped, and `checks` is skipped on a proven main push.
   # A job that calls a reusable workflow cannot set timeout-minutes; the job
@@ -248,8 +249,8 @@ jobs:
     needs: release-gate
     if: ${{ !cancelled() && needs.release-gate.outputs.current == 'true' }}
     permissions:
+      actions: write
       contents: write
-      id-token: write
     uses: ./.github/workflows/release.yml
     # The `release` environment secret RELEASE_DEPLOY_KEY reaches the called
     # workflow only with `inherit`. Without it the push of main is refused.
