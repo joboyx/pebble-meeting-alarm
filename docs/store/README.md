@@ -18,6 +18,7 @@ Assets and setup for the Meeting Alarm listing in the [Pebble App Store](https:/
 | `src/icon.svg` | Source of the two store icons. | 144 × 144 viewBox |
 | `src/launcher.svg` | Source of the watch launcher icon `resources/images/launcher-icon-25.png`. | 25 × 25 viewBox |
 | `src/banner.html` | Source of the banner: open it in a browser at 720 × 320 and take a screenshot. | 720 × 320 px |
+| `src/banner-screen.png` | Main screen from the `emery` emulator, shown in the banner's watch. | 200 × 228 px |
 
 The screenshots come from the `emery` emulator. The meetings in them are the SDK's emulator sample data.
 
