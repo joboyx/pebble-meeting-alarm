@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/store/icon-large-144.png" alt="Meeting Alarm icon: an orange bell with sound waves on a dark rounded square." width="128">
+  <img src="docs/store/icon-large-144.png" alt="Meeting Alarm icon: a calendar page with one blue meeting square and blue alarm waves on both sides, on a dark rounded square." width="128">
 </p>
 
 <h1 align="center">Meeting Alarm</h1>
