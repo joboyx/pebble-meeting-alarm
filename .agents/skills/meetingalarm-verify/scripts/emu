@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Control helper for proving Meeting Alarm on the `emery` emulator.
+# Control helper for proving Meeting Alarm on the emulator: `emery` (Pebble Time 2, the default) or,
+# with EMU_PLATFORM=gabbro, `gabbro` (Pebble Round 2).
 # Every command reads or writes the evidence directory $EV (logs, pids, screenshots, steps.log).
 # Run `emu help` for the commands.
 set -uo pipefail
 
-PLATFORM=emery
+PLATFORM="${EMU_PLATFORM:-emery}"
 root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 info_file="${TMPDIR:-/tmp}"
 info_file="${info_file%/}/pb-emulator.json"
@@ -12,10 +13,11 @@ info_file="${info_file%/}/pb-emulator.json"
 usage() {
   cat <<'EOF'
 usage: emu <command> [args]      (EV=<evidence dir> must be set for every command but help and caps)
+       EMU_PLATFORM=gabbro emu … drives the Pebble Round 2 emulator; the default is emery (Pebble Time 2).
 
   caps                 Capabilities report, one line each: "available" or "MISSING". Exit 1 when one the proof needs is missing.
-  doctor               Read-only: the build is fresh, and the emery emulator is ours or absent. Exit 1 on a failed check.
-  up                   Install build/*.pbw with `pebble install --emulator emery --logs` (logs to $EV/logs.txt),
+  doctor               Read-only: the build is fresh, and the emulator is ours or absent. Exit 1 on a failed check.
+  up                   Install build/*.pbw with `pebble install --emulator <platform> --logs` (logs to $EV/logs.txt),
                        retry once on "Connection refused", record our QEMU pid, wait for "App install succeeded".
   wait <ERE> [secs]    Wait until a log line written after the last action matches (default 60 s). Prints the line.
   press <button> [ms]  Click back|up|select|down for ms (default 100; 1000 is a long press).
@@ -36,13 +38,13 @@ step() { printf '%s %s\n' "$(date '+%F %T')" "$*" >>"$EV/steps.log"; }
 # Marks the end of the log: `wait` reads only lines written after the last action.
 mark() { wc -l <"$EV/logs.txt" 2>/dev/null | tr -d ' ' >"$EV/mark" || echo 0 >"$EV/mark"; }
 
-info() { # jq filter on the emery entry of pebble-tool's info file
+info() { # jq filter on the $PLATFORM entry of pebble-tool's info file
   [ -f "$info_file" ] || return 0
   jq -r --arg p "$PLATFORM" ".[\$p] // {} | to_entries[] | .value | $1" "$info_file" 2>/dev/null | head -1
 }
 alive() { [ -n "$1" ] && [ "$1" != null ] && kill -0 "$1" 2>/dev/null; }
 
-# Prints the pids of every running emery QEMU on this machine (any owner).
+# Prints the pids of every running $PLATFORM QEMU on this machine (any owner).
 running_qemus() { pgrep -f "qemu-pebble.*pebble-${PLATFORM}( |$)" || true; }
 
 # Prints the connection flags for pebble commands: through the phone side while it runs,
@@ -91,7 +93,7 @@ cmd_doctor() {
   ours="$( [ -f "$EV/qemu.pid" ] && cat "$EV/qemu.pid" )"
   others="$(running_qemus | grep -vx "${ours:-none}" | tr '\n' ' ')"
   if [ -n "$others" ]; then
-    bad "emulator" "an emery QEMU this run did not start runs (pid $others); it shares the emulator flash file: stop it only when you know it is a leftover"
+    bad "emulator" "a $PLATFORM QEMU this run did not start runs (pid $others); it shares the emulator flash file: stop it only when you know it is a leftover"
   elif alive "$ours"; then
     ok "emulator ours (QEMU pid $ours, phone side $(alive "$(info .pypkjs.pid)" && echo up || echo off))"
   else
@@ -102,7 +104,7 @@ cmd_doctor() {
 
 cmd_up() {
   local try pid
-  [ -z "$(running_qemus)" ] || die "an emery QEMU already runs; run emu doctor"
+  [ -z "$(running_qemus)" ] || die "a $PLATFORM QEMU already runs; run emu doctor"
   : >"$EV/logs.txt"
   echo 0 >"$EV/mark"
   for try in 1 2; do
@@ -187,12 +189,15 @@ cmd_qemu_logs() {
 }
 
 cmd_down() {
-  local ours pypkjs
+  local ours phone pypkjs
   stop_log_stream
   ours="$( [ -f "$EV/qemu.pid" ] && cat "$EV/qemu.pid" )"
   if alive "$ours" && [ "$(info .qemu.pid)" = "$ours" ]; then
-    pebble kill
-    step "down: pebble kill (QEMU pid $ours)"
+    # Not `pebble kill`: it stops the emulators of every platform, also another run's.
+    phone="$(info .pypkjs.pid)"
+    kill "$ours"
+    alive "$phone" && kill "$phone"
+    step "down: kill QEMU pid $ours and its phone side (pid ${phone:-none})"
     echo "down: stopped our emulator (QEMU pid $ours)"
   elif alive "$ours" && grep -qx "$ours" < <(running_qemus); then
     # pebble-tool's info file no longer names our QEMU: stop the pid this run recorded.

@@ -1,11 +1,11 @@
 ---
 name: meetingalarm-verify
-description: 'Drives Meeting Alarm on the emery emulator the way a user does and captures proof. Use when verifying a Meeting Alarm change.'
+description: 'Drives Meeting Alarm on the emulator (Pebble Time 2 or Round 2) the way a user does and captures proof. Use when verifying a Meeting Alarm change.'
 ---
 
 # Verify Meeting Alarm
 
-`npm run check` proves the pure logic and that the app builds. This skill proves the change in the running app: it installs the build on the Pebble Time 2 (`emery`) emulator, drives it with the watch buttons, and saves logs and screenshots. The helper `scripts/emu` (in this skill folder) wraps every step; run `scripts/emu help` for its commands.
+`npm run check` proves the pure logic and that the app builds. This skill proves the change in the running app: it installs the build on the Pebble Time 2 (`emery`) or Pebble Round 2 (`gabbro`) emulator, drives it with the watch buttons, and saves logs and screenshots. The helper `scripts/emu` (in this skill folder) wraps every step; run `scripts/emu help` for its commands.
 
 The emulator proves the watch screens, the buttons, the sync protocol, and the settings page round trip (`pebble emu-app-config`, **step 5**). The emulator does not prove these items. Prove them on the physical watch (**step 7**):
 
@@ -13,7 +13,16 @@ The emulator proves the watch screens, the buttons, the sync protocol, and the s
 - The settings page as the phone's Pebble app opens it (gear → **Settings**), and its look on a phone screen.
 - The touchscreen: a touch does not dismiss an alarm.
 - The vibration and backlight feel.
-- Launches by a wakeup (meeting alarm, refresh). See the gotchas.
+- Launches by a wakeup (meeting alarm, refresh) on the Pebble Time 2. The `gabbro` emulator fires them in real time. See the gotchas.
+
+## Platforms
+
+The helper drives `emery` by default. For the Pebble Round 2, `export EMU_PLATFORM=gabbro` before step 2 and use a new `$EV`; write `gabbro` for `emery` in the raw `pebble` commands below. Prove a change to a screen on both platforms. The feature recipes describe the Pebble Time 2 screens. The buttons, log lines and texts are the same on the Round 2; the layout differs:
+
+- **Lists:** the selected row stays in the middle of the screen. On the main screen, the rows above and below it show only the start time and the title, centred. On Vibrations, they are narrower.
+- **Bottom bar:** the sync line and the Vibrations status line are centred in a taller bar. A long sync error ends in `…`; a long Vibrations status wraps to two lines.
+- **Full-screen messages and alarms:** the hint at the bottom sits higher, and a long title is narrower.
+- **Fail:** the edge of the circle cuts a letter, a bell or a countdown.
 
 ## 1. Gate
 
@@ -28,7 +37,7 @@ export EV="${TMPDIR:-/tmp}/meetingalarm-verify/$(date +%F)-<topic>"; mkdir -p "$
 $H doctor
 ```
 
-Each `FAIL` stops the run: report the line and do not drive. `build fresh` fails when a source file is newer than the `.pbw` (run `pebble build`). `emulator` fails when an emery QEMU that this run did not start is running. There is one emulator flash file per user. A second emulator writes the same file, so never drive or start beside it. Stop it only when you can show it is a leftover (no client connected: `lsof -nP -p <pid> | grep ESTABLISHED` is empty) and say so in the report.
+Each `FAIL` stops the run: report the line and do not drive. `build fresh` fails when a source file is newer than the `.pbw` (run `pebble build`). `emulator` fails when a QEMU of the same platform that this run did not start is running. There is one emulator flash file per platform and user. A second emulator writes the same file, so never drive or start beside it. Stop it only when you can show it is a leftover (no client connected: `lsof -nP -p <pid> | grep ESTABLISHED` is empty) and say so in the report.
 
 ## 3. Capabilities
 
@@ -150,8 +159,9 @@ When a step in this skill fails or misleads and you verify the fix in the same s
 - 2026-12-11: `pebble screenshot --emulator emery` after pypkjs was stopped started a second emulator on the same flash file. After `emu phone-off`, the helper talks to QEMU directly (`--qemu localhost:<port>`).
 - 2026-12-11: `pebble emu-bt-connection --emulator emery --connected no` did not stop AppMessage: the phone side still answered a sync. To simulate "phone away", use `emu phone-off`.
 - 2026-12-11: a pending wakeup did not fire after `emu-set-time` moved the clock to 15 s before it. It also did not fire in real time later. At the next clock change, the firmware showed "While your Pebble was off wakeup events occurred for: Meeting Alarm" and sometimes launched the app for a missed alarm. A refresh launch (`Fallback refresh wakeup <id> at <t>`) was not reproduced. Until a run proves a recipe, prove wakeup launches on the physical watch.
+- 2026-12-24: the `gabbro` emulator fired a meeting alarm on time from the watchface: plan committed 40 s ahead, app closed with Back, clock never moved. It rang at the planned second, and the missed screen came at the end of the ring time. The same run on `emery` did not fire, with this build and with v1.9.0. Prove the alarm logic on `gabbro`, and do not use `set-time` in that run.
 - 2026-12-11: `emu down` while the phone side saved settings (a settings page Save, or a pattern pick) left the emulator's PebbleKit JS `localStorage` half written. The next launch threw a JSON `SyntaxError` when it read the settings.
-- 2026-12-12: waiting for the `Sync:` line did not help: `emu down` 40 s after the last save still broke the store. Cause: the store is a Python `dbm.dumb` file, and the phone side writes its index (`<app uuid>.dir`) only when it closes; `pebble kill` never closes it. When a save makes the settings JSON shorter, the stale index keeps the old length and the JSON gets a trailing `}`. Expect this after every run that saved settings. To recover, stop the emulator, then delete the app's store files `<app uuid>.dat`, `.dir` and `.bak` in the `localStorage` folder of the emulator's phone side. That folder is `localstorage/` next to `qemu_spi_flash.bin` in the SDK's per-platform data folder (`<data dir>/<sdk version>/emery/`, where the data dir is `~/Library/Application Support/Pebble SDK` on macOS and `~/.pebble-sdk` or `${XDG_DATA_HOME:-~/.local/share}/pebble-sdk` on Linux). The next launch uses the default settings. Save the wanted settings again with the step 5 recipe. When only the length is stale, setting the length in the `.dir` line (`'settings', (0, <n>)`) to the real JSON length keeps the saved settings instead.
+- 2026-12-12: waiting for the `Sync:` line did not help: `emu down` 40 s after the last save still broke the store. Cause: the store is a Python `dbm.dumb` file, and the phone side writes its index (`<app uuid>.dir`) only when it closes, and `down` kills it before that. When a save makes the settings JSON shorter, the stale index keeps the old length and the JSON gets a trailing `}`. Expect this after every run that saved settings. To recover, stop the emulator, then delete the app's store files `<app uuid>.dat`, `.dir` and `.bak` in the `localStorage` folder of the emulator's phone side. That folder is `localstorage/` next to `qemu_spi_flash.bin` in the SDK's per-platform data folder (`<data dir>/<sdk version>/emery/`, where the data dir is `~/Library/Application Support/Pebble SDK` on macOS and `~/.pebble-sdk` or `${XDG_DATA_HOME:-~/.local/share}/pebble-sdk` on Linux). The next launch uses the default settings. Save the wanted settings again with the step 5 recipe. When only the length is stale, setting the length in the `.dir` line (`'settings', (0, <n>)`) to the real JSON length keeps the saved settings instead.
 - 2026-12-12: after Up snoozes, the "Snoozed" confirmation holds 1.5 s and any button closes it. A `press select 1000` in that time closes the confirmation and fires no test alarm. Take the screenshot right after `press up`; read the main screen before the next press.
 - 2026-12-11: QEMU's protocol port takes one client. `pebble logs --qemu` blocks `emu-set-time --qemu`. The helper stops its own QEMU log stream before a direct-QEMU command.
 - 2026-12-24: in some sessions no button press reached the app (Back did nothing, the clock on screen kept moving). After a press that opens or leaves a screen, check the log or a screenshot; when nothing changed, press again or start a new session.

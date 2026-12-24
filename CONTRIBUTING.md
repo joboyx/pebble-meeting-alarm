@@ -62,10 +62,11 @@ npm run check
 Then prove the change in the running app on the emulator:
 
 ```bash
-pebble install --emulator emery --logs
+pebble install --emulator emery --logs    # Pebble Time 2
+pebble install --emulator gabbro --logs   # Pebble Round 2
 ```
 
-The emulator's phone side returns SDK sample calendar events. Call them emulator sample data in screenshots and reports. Run only one `emery` emulator at a time: a second one writes the same flash file. The `meetingalarm-verify` skill in `.agents/skills/` has step-by-step recipes and a helper script that presses buttons and takes screenshots.
+The emulator's phone side returns SDK sample calendar events. Call them emulator sample data in screenshots and reports. Run only one emulator per platform at a time: a second one writes the same flash file. Check a change to a screen on both platforms. The `meetingalarm-verify` skill in `.agents/skills/` has step-by-step recipes and a helper script that presses buttons and takes screenshots.
 
 Some behavior shows only on a real watch: the real calendar sync, the settings page as the Pebble app opens it, touch, vibration and wakeup launches. Install on a watch with `pebble install --phone <phone-ip>` (Developer Connection on in the Pebble app).
 

@@ -4,11 +4,11 @@
 
 <h1 align="center">Meeting Alarm</h1>
 
-<p align="center">A Pebble Time 2 watchapp that rings like an alarm one minute before each meeting in your phone calendar.</p>
+<p align="center">A watchapp for Pebble Time 2 and Pebble Round 2 that rings like an alarm one minute before each meeting in your phone calendar.</p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
-  <a href="https://developer.repebble.com/"><img src="https://img.shields.io/badge/Pebble%20Time%202-watchapp-ff4700.svg" alt="Pebble Time 2 watchapp"></a>
+  <a href="https://developer.repebble.com/"><img src="https://img.shields.io/badge/Pebble%20Time%202%20%7C%20Round%202-watchapp-ff4700.svg" alt="Pebble Time 2 and Pebble Round 2 watchapp"></a>
   <a href="https://github.com/joboyx/pebble-meeting-alarm/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/joboyx/pebble-meeting-alarm/ci.yml?branch=main" alt="CI status"></a>
   <a href="https://github.com/joboyx/pebble-meeting-alarm/releases/latest"><img src="https://img.shields.io/github/v/release/joboyx/pebble-meeting-alarm" alt="Latest release"></a>
 </p>
@@ -19,7 +19,13 @@
   <img src="docs/store/emery_3-vibrations.png" alt="Vibrations screen: Reveille, Pulse (checked, in use), Jackhammer and Heartbeat, each with the length of one round and a bar of its rhythm." width="200">
 </p>
 
-The screenshots come from the emulator. The meetings in them are the SDK's sample data.
+<p align="center">
+  <img src="docs/store/gabbro_1-main.png" alt="The same list on the round Pebble Round 2: Design review at 00:00, in 1 h 00, alarm 23:59, highlighted in the middle; Lunch with Sam at 02:00 below it; Synced 23:00 at the bottom." width="200">
+  <img src="docs/store/gabbro_2-alarm.png" alt="The alarm on the Pebble Round 2: a bell in a blue ring, 23:04, starts in 1 min, Test alarm, and a curved action bar with zZ and two crosses." width="200">
+  <img src="docs/store/gabbro_3-vibrations.png" alt="The Vibrations screen on the Pebble Round 2, with Pulse checked and highlighted." width="200">
+</p>
+
+The screenshots come from the emulator: Pebble Time 2 first, then Pebble Round 2. The meetings in them are the SDK's sample data.
 
 ## How it works
 
@@ -31,7 +37,7 @@ The screenshots come from the emulator. The meetings in them are the SDK's sampl
 
 ## Install
 
-You need a Pebble Time 2 and the Pebble app on the phone, with the **Calendar** plugin on and the calendars you want ticked.
+You need a Pebble Time 2 or a Pebble Round 2, and the Pebble app on the phone, with the **Calendar** plugin on and the calendars you want ticked.
 
 - **Pebble App Store:** <https://apps.repebble.com/f74688c58490416e8a3b8630>. Open the link on your phone and install from the Pebble app.
 - **GitHub Releases:** on the phone, download `meeting-alarm.pbw` from the [latest release](https://github.com/joboyx/pebble-meeting-alarm/releases/latest) and open it with the Pebble app.
@@ -80,7 +86,7 @@ Meeting Alarm does one job: you do not miss the start of a meeting. A change bel
 
 ## Limitations
 
-- **Pebble Time 2 only.** The app builds for one platform: `emery`.
+- **Pebble Time 2 and Pebble Round 2 only.** The app builds for `emery` and `gabbro`. The Round 2 layout is checked on the emulator, not yet on a watch.
 - **Syncs show the app.** At each sync, the watch shows Meeting Alarm for a few seconds.
 - **Up to 6 alarms between syncs.** Later meetings get their alarms at the next sync.
 - **No sound.** The watch has no speaker.

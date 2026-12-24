@@ -21,7 +21,8 @@
     "enableMultiJS": true,
     "projectType": "native",
     "targetPlatforms": [
-      "emery"
+      "emery",
+      "gabbro"
     ],
     "watchapp": {
       "watchface": false

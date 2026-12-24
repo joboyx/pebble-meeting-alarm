@@ -1,6 +1,6 @@
 # Repository Guidelines
 
-Meeting Alarm: a Pebble C watchapp plus PebbleKit JS, one platform: `emery` (Pebble Time 2). MIT licensed; contributor rules in `CONTRIBUTING.md`.
+Meeting Alarm: a Pebble C watchapp plus PebbleKit JS, two platforms: `emery` (Pebble Time 2, 200 × 228) and `gabbro` (Pebble Round 2, round 260 × 260). `src/c/layout.h` holds the values that differ. MIT licensed; contributor rules in `CONTRIBUTING.md`.
 
 ## Layout
 
@@ -38,7 +38,7 @@ Meeting Alarm: a Pebble C watchapp plus PebbleKit JS, one platform: `emery` (Peb
 ```bash
 scripts/setup.sh                           # fresh clone or worktree: pebble-tool + SDK through uv, then the doctor
 npm run check                              # the gate: node tests, host C tests, pebble build (CI runs the same)
-pebble install --emulator emery --logs     # emulator; its phone side returns SDK sample calendar events
+pebble install --emulator emery --logs     # emulator (or gabbro); its phone side returns SDK sample calendar events
 pebble install --phone <phone-ip>          # real watch through the phone's Developer Connection
 ```
 
@@ -56,7 +56,7 @@ Drive and prove a change on the emulator with the `meetingalarm-verify` skill an
 - PebbleKit JS runs in the phone app's JS engine: keep `src/pkjs/` in ES5 (`var`, `function`), CommonJS `require`.
 - Keep planning logic in `plan.js` and test it there with literal times; `index.js` holds only Pebble API glue.
 - No fake calendar data outside `tests/`. The emulator's sample events are emulator data: label them so in any proof.
-- One `emery` emulator per user: a second one writes the same flash file. Do not start one beside an emulator another session runs.
+- One emulator per platform and user: a second one writes the same flash file. Do not start one beside an emulator another session runs.
 - Made-up names only in tests, fixtures, docs, code comments and commit messages: calendars `Work`, `Home`, `Team`; meetings `Budget review`, `Team standup`; accounts `user@example.com`. Never copy a real person, employer, account or calendar entry from the phone, a log or a screenshot into the repo.
 - A maintainer-side leak gate may check commits and pushes through the `pre-commit`, `commit-msg` and `pre-push` hooks in `.git/hooks`. When hooks are installed, keep them on: no `--no-verify`, no edits to the hooks. A hook hit is a stop: fix the text, never the hook.
 
