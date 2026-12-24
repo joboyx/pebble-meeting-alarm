@@ -209,9 +209,23 @@ static void test_alarm_look(void) {
   CHECK(ui_alarm_look(UI_ALARM_DISMISSED, NOW + 60, NOW) == UI_LOOK_DONE);
 }
 
+static void test_ends(void) {
+  char text[UI_TEXT_SIZE];
+  ui_ends_text(300, text, sizeof(text));
+  CHECK_STR(text, "ends in 5 min");
+  // A second after the buzz it still says 5 min.
+  ui_ends_text(299, text, sizeof(text));
+  CHECK_STR(text, "ends in 5 min");
+  ui_ends_text(0, text, sizeof(text));
+  CHECK_STR(text, "ends now");
+  ui_ends_text(-9, text, sizeof(text));
+  CHECK_STR(text, "ends now");
+}
+
 int main(void) {
   test_countdown();
   test_starts();
+  test_ends();
   test_alarm_line();
   test_days();
   test_group_days();

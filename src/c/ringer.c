@@ -58,6 +58,19 @@ void ringer_stop(void) {
   }
 }
 
+bool ringer_is_ringing(void) {
+  return s_repeat_timer != NULL;
+}
+
+void ringer_end_buzz(void) {
+  AlarmSettings settings;
+  store_load_settings(&settings);
+  vibes_double_pulse();
+  if (settings.backlight) {
+    light_enable_interaction();
+  }
+}
+
 void ringer_preview(int32_t pattern) {
   const PatternRound round = pattern_round(pattern);
   prv_play(&round);

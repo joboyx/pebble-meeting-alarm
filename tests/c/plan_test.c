@@ -218,9 +218,56 @@ static void test_repeat(void) {
   CHECK(plan_is_repeat(&log, &other));
 }
 
+static void test_end_reminder(void) {
+  RungLog log;
+  memset(&log, 0, sizeof(log));
+  // Two back-to-back meetings: the first ends at 1767240000, where the second starts.
+  Plan plan;
+  memset(&plan, 0, sizeof(plan));
+  plan.count = 2;
+  plan.refresh_time = 1767250000;
+  plan.alarms[0] = (Alarm){.alarm_time = 1767240000, .meeting_start = 1767240000};
+  plan.alarms[1] = (Alarm){.alarm_time = 1767240000, .meeting_start = 1767240000, .is_end = true};
+  const Alarm *start = &plan.alarms[0];
+  const Alarm *end = &plan.alarms[1];
+
+  // The start alarm rings, so the end reminder is left out.
+  CHECK(plan_end_is_covered(&plan, &log, 0, end));
+  CHECK(!plan_end_is_covered(&plan, &log, 0, start));
+  // The meeting already rang (5 min lead): its late alarm is silent, the end reminder stays.
+  plan_rung_add(&log, 1767240000);
+  CHECK(plan_is_repeat(&log, start));
+  CHECK(!plan_is_repeat(&log, end));
+  CHECK(!plan_end_is_covered(&plan, &log, 0, end));
+  // A snooze to that start takes its place.
+  CHECK(plan_end_is_covered(&plan, &log, 1767240000, end));
+  CHECK(plan_end_is_covered(&plan, &log, 1767240060, end));
+  CHECK(!plan_end_is_covered(&plan, &log, 1767240061, end));
+}
+
+static void test_end_reminder_and_snooze(void) {
+  Plan plan;
+  memset(&plan, 0, sizeof(plan));
+  plan.count = 1;
+  plan.refresh_time = 1767250000;
+  plan.alarms[0] = (Alarm){.alarm_time = 1767240000, .meeting_start = 1767240000, .is_end = true};
+
+  // The end reminder does not refuse the snooze; it gives way.
+  CHECK(plan_snooze_check(&plan, 1767240000, 0, 1767239700) == PLAN_SNOOZE_OK);
+  CHECK(plan_end_blocks_snooze(&plan, 1767240000, 1767239700));
+  CHECK(plan_end_blocks_snooze(&plan, 1767240059, 1767239700));
+  CHECK(!plan_end_blocks_snooze(&plan, 1767240060, 1767239700));
+  // A start alarm at that time still refuses it, and is never moved.
+  plan.alarms[0].is_end = false;
+  CHECK(plan_snooze_check(&plan, 1767240000, 0, 1767239700) == PLAN_SNOOZE_REFUSED);
+  CHECK(!plan_end_blocks_snooze(&plan, 1767240000, 1767239700));
+}
+
 int main(void) {
   test_must_hold();
   test_repeat();
+  test_end_reminder();
+  test_end_reminder_and_snooze();
   test_fallback_refresh_time();
   test_clear_refresh_time();
   test_plan_is_complete();

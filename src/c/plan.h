@@ -57,13 +57,22 @@ _Static_assert(PLAN_MAX_ALARMS + 2 <= PLAN_MAX_WAKEUPS,
 #define PLAN_WAKEUP_MIN_DELAY_S 30
 
 /**
- * One alarm of the plan. Times are unix seconds (UTC).
+ * One alarm of the plan: a start alarm or an end reminder. Times are unix
+ * seconds (UTC).
  */
 typedef struct {
   int32_t alarm_time;
+  /** The meeting start; the meeting end in an end reminder. */
   int32_t meeting_start;
   char title[PLAN_TITLE_SIZE];
+  /**
+   * true for an end reminder. It uses a padding byte, so alarms and snoozes
+   * that v1.10 and older stored keep their size and read as start alarms.
+   */
+  bool is_end;
 } Alarm;
+
+_Static_assert(sizeof(Alarm) == 60, "the stored size of an alarm must not change");
 
 /**
  * The alarm plan the phone sends: alarms in alarm-time order plus the time
@@ -120,6 +129,32 @@ void plan_rung_add(RungLog *log, int32_t meeting_start);
  * @return true for an alarm at the start of a meeting that already rang.
  */
 bool plan_is_repeat(const RungLog *log, const Alarm *alarm);
+
+/**
+ * Tells whether an end reminder is left out, because a start alarm of the
+ * plan or the snooze rings within PLAN_WAKEUP_WINDOW_S (inclusive) of it. A
+ * start alarm that is a repeat (plan_is_repeat()) does not ring, so it does
+ * not count.
+ *
+ * @param plan The new plan, with every alarm the phone sent.
+ * @param log The meetings that rang.
+ * @param snooze_time The pending snooze wakeup, or 0 when there is none.
+ * @param alarm An alarm of the plan.
+ * @return true for an end reminder to leave out; false for a start alarm.
+ */
+bool plan_end_is_covered(const Plan *plan, const RungLog *log, time_t snooze_time,
+                         const Alarm *alarm);
+
+/**
+ * Tells whether an end reminder still ahead blocks a snooze wakeup (Wakeup
+ * API window). The end reminder then gives way to the snooze.
+ *
+ * @param plan The stored plan.
+ * @param snooze_time The time of the snooze wakeup.
+ * @param now The current time (unix seconds).
+ * @return true when an end reminder is within PLAN_WAKEUP_WINDOW_S of it.
+ */
+bool plan_end_blocks_snooze(const Plan *plan, time_t snooze_time, time_t now);
 
 /**
  * Tells whether a received plan is complete.
@@ -197,8 +232,9 @@ typedef enum {
 
 /**
  * Checks a snooze time against the app's other pending wakeups: the stored
- * snooze, the alarms of the plan that are still ahead and the refresh. The
- * app keeps one snoozed alarm, so a pending snooze refuses a second one.
+ * snooze, the start alarms of the plan that are still ahead and the refresh.
+ * The app keeps one snoozed alarm, so a pending snooze refuses a second one.
+ * An end reminder never refuses a snooze (plan_end_blocks_snooze()).
  *
  * @param plan The stored plan.
  * @param snooze_time The result of plan_snooze_time().

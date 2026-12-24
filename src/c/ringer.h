@@ -25,6 +25,20 @@ void ringer_start(const AlarmSettings *settings, RingerTimeoutHandler on_timeout
 void ringer_stop(void);
 
 /**
+ * Tells whether an alarm rings now.
+ *
+ * @return true from ringer_start() until the ring stops.
+ */
+bool ringer_is_ringing(void);
+
+/**
+ * Plays the one short buzz of an end reminder: two pulses, no repeat. Lights
+ * the screen for a moment, as a button press does, when the backlight setting
+ * is on.
+ */
+void ringer_end_buzz(void);
+
+/**
  * Plays one round of a vibration pattern now, once: no repeat, no pause, no
  * backlight. Replaces a preview that still plays.
  *

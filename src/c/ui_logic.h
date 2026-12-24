@@ -116,6 +116,16 @@ bool ui_countdown_text(int32_t seconds, char *buffer, size_t size);
 void ui_starts_text(int32_t seconds, char *buffer, size_t size);
 
 /**
+ * Writes the line under the end reminder's time: "ends in 5 min", or "ends
+ * now" from the end on.
+ *
+ * @param seconds Seconds from now to the meeting end; minutes round up.
+ * @param buffer Receives the text.
+ * @param size Size of buffer; UI_TEXT_SIZE is enough.
+ */
+void ui_ends_text(int32_t seconds, char *buffer, size_t size);
+
+/**
  * Writes the alarm line of a list row: "Alarm 10:59 · 1 min before", or
  * "Alarm 11:00 · at start" for a 0 min lead.
  *

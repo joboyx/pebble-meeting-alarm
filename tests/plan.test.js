@@ -349,3 +349,137 @@ test('with alarms off, a sync reply is the settings message only', () => {
     { ENABLED: 0, PATTERN: 0, RING_S: 120, GAP_MS: 2000, BACKLIGHT: 1, SNOOZE: 1 }
   ]);
 });
+
+// The end reminder. 1767236400 is 03:00, so a one-hour meeting ends at 1767240000.
+function block(title, start, end) {
+  return { title, start, end, allDay: false, calendar: 'Work' };
+}
+
+function reminders(events, settings, now) {
+  return buildPlan(events, now || NOW, settings).alarms
+    .filter((a) => a.meetingEnd !== undefined)
+    .map((a) => [a.title, a.alarmTime, a.meetingEnd]);
+}
+
+test('plans no end reminder by default', () => {
+  assert.deepEqual(buildPlan([block('Budget review', 1767236400, 1767240000)], NOW).alarms, [
+    { alarmTime: 1767236340, meetingStart: 1767236400, title: 'Budget review' }
+  ]);
+});
+
+test('reminds at the end, or 5 min before it', () => {
+  const events = [block('Budget review', 1767236400, 1767240000)];
+
+  assert.deepEqual(buildPlan(events, NOW, { endLeadS: 0 }).alarms, [
+    { alarmTime: 1767236340, meetingStart: 1767236400, title: 'Budget review' },
+    { alarmTime: 1767240000, meetingEnd: 1767240000, title: 'Budget review' }
+  ]);
+  assert.deepEqual(reminders(events, { endLeadS: 300 }), [['Budget review', 1767239700, 1767240000]]);
+});
+
+test('reminds at the end of a meeting that already started, until 30 s before', () => {
+  const events = [block('Budget review', 1767236400, 1767240000)];
+
+  assert.deepEqual(reminders(events, { endLeadS: 0 }, 1767238000), [
+    ['Budget review', 1767240000, 1767240000]
+  ]);
+  assert.deepEqual(reminders(events, { endLeadS: 0 }, 1767239970), []);
+});
+
+test('plans no end reminder for an all-day event, a muted calendar or a 5 min meeting', () => {
+  const events = [
+    { title: 'Holiday', start: 1767225600, end: 1767312000, allDay: true, calendar: 'Holidays' },
+    { title: 'Gym', start: 1767250800, end: 1767254400, allDay: false, calendar: 'Home' },
+    block('Quick call', 1767261600, 1767261900)
+  ];
+
+  assert.deepEqual(
+    reminders(events, { endLeadS: 300, skipAllDay: false, mutedCalendars: ['Home'] }), []);
+});
+
+test('meetings that end in the same minute share one end reminder', () => {
+  assert.deepEqual(reminders([
+    block('Budget review', 1767236400, 1767240000),
+    block('Team standup', 1767238200, 1767240000)
+  ], { endLeadS: 0 }), [['Budget review +1', 1767240000, 1767240000]]);
+});
+
+test('a start alarm within 60 s replaces the end reminder', () => {
+  const backToBack = [
+    block('Budget review', 1767236400, 1767240000),
+    block('Team standup', 1767240000, 1767241800)
+  ];
+  const last = ['Team standup', 1767241800, 1767241800];
+
+  assert.deepEqual(reminders(backToBack, { endLeadS: 0, leadS: 0 }), [last]);
+  assert.deepEqual(reminders(backToBack, { endLeadS: 0, leadS: 60 }), [last]);
+  // Also after that start alarm rang, 59 s before the end.
+  assert.deepEqual(reminders(backToBack, { endLeadS: 0, leadS: 60 }, 1767239941), [last]);
+  assert.deepEqual(reminders(backToBack, { endLeadS: 0, leadS: 300 }), [
+    ['Budget review', 1767240000, 1767240000], last
+  ]);
+});
+
+test('sends the end reminder beside a late alarm, which may not ring', () => {
+  // 5 min lead: the alarm of Team standup rang at 1767239700, 100 s ago.
+  const plan = buildPlan([
+    block('Budget review', 1767236400, 1767240000),
+    block('Team standup', 1767240000, 1767241800)
+  ], 1767239800, { endLeadS: 0, leadS: 300 });
+
+  assert.deepEqual(plan.alarms.slice(0, 2), [
+    { alarmTime: 1767240000, meetingStart: 1767240000, title: 'Team standup' },
+    { alarmTime: 1767240000, meetingEnd: 1767240000, title: 'Budget review' }
+  ]);
+});
+
+test('end reminders fill the slots that start alarms leave', () => {
+  const events = [];
+  for (let i = 1; i <= 4; i += 1) events.push(block('M' + i, NOW + i * 7200, NOW + i * 7200 + 3600));
+
+  assert.deepEqual(buildPlan(events, NOW, { endLeadS: 0 }).alarms.map((a) => [a.title, a.alarmTime]), [
+    ['M1', 1767232740],
+    ['M1', 1767236400],
+    ['M2', 1767239940],
+    ['M2', 1767243600],
+    ['M3', 1767247140],
+    ['M4', 1767254340]
+  ]);
+});
+
+test('on a full day, the next end reminder takes the slot of the 6th start alarm', () => {
+  const events = [];
+  for (let i = 1; i <= 7; i += 1) events.push(block('M' + i, NOW + i * 1200, NOW + i * 1200 + 600));
+
+  const result = dryRun(events, NOW, { endLeadS: 0 });
+
+  assert.deepEqual(result.alarms.map((a) => [a.title, a.alarmTime]), [
+    ['M1', 1767226740],
+    ['M1', 1767227400],
+    ['M2', 1767227940],
+    ['M3', 1767229140],
+    ['M4', 1767230340],
+    ['M5', 1767231540]
+  ]);
+  assert.deepEqual(result.rows.map((r) => r.reason), [null, null, null, null, null, 'full', 'full']);
+  assert.deepEqual(result.rows.map((r) => r.endReminderTime), [1767227400, null, null, null, null, null, null]);
+  // The refresh comes right after the 5th start alarm, before the 6th at 1767232740.
+  assert.equal(result.refreshTime, 1767231660);
+});
+
+test('six start alarms before the next end keep every slot', () => {
+  const events = [block('Workshop', NOW - 3600, NOW + 36000)];
+  for (let i = 1; i <= 6; i += 1) events.push(block('M' + i, NOW + i * 600, NOW + 36000));
+
+  assert.deepEqual(buildPlan(events, NOW, { endLeadS: 0 }).alarms.map((a) => a.title),
+    ['M1', 'M2', 'M3', 'M4', 'M5', 'M6']);
+});
+
+test('encodes an end reminder with MEETING_END in place of MEETING_START', () => {
+  const messages = planMessages(buildPlan([block('Budget review', 1767222000, 1767229200)], NOW, { endLeadS: 120 }));
+
+  assert.deepEqual(messages, [
+    { ALARM_INDEX: 0, ALARM_TIME: 1767229080, MEETING_END: 1767229200, TITLE: 'Budget review' },
+    { SYNC_DONE: 1, ALARM_COUNT: 1, REFRESH_TIME: NEXT_SLOT }
+  ]);
+});

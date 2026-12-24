@@ -37,6 +37,13 @@ void alarm_window_show(const Alarm *alarm, bool test, AlarmDismissedHandler on_d
                        AlarmSnoozeHandler on_snooze);
 
 /**
+ * Tells whether the alarm screen shows: ringing, snoozed, missed or dismissed.
+ *
+ * @return true while the alarm screen is on the window stack.
+ */
+bool alarm_window_is_open(void);
+
+/**
  * Removes the alarm screen from the window stack and stops the ring.
  */
 void alarm_window_close(void);

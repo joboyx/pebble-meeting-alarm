@@ -119,7 +119,8 @@ static time_t prv_reschedule_snooze(void) {
 
 /*
  * Schedules the plan's wakeups. An alarm at the start of a meeting that
- * already rang is left out. An alarm whose wakeup is refused (within 60 s of
+ * already rang is left out, and so is an end reminder beside a start alarm or
+ * the snooze (plan_end_is_covered()). An alarm whose wakeup is refused (within 60 s of
  * the snooze, or its time passed while the plan arrived) will not ring, so it
  * is left out too; the kept alarms move up so that each wakeup cookie stays
  * the alarm's index.
@@ -129,20 +130,30 @@ static void prv_schedule_wakeups(Plan *plan) {
   const time_t snooze_time = prv_reschedule_snooze();
   RungLog rung;
   store_load_rung(&rung);
+  // The loop moves alarms up in the plan, so the check reads a copy. Static: the app stack is small.
+  static Plan sent;
+  sent = *plan;
   uint8_t kept = 0;
-  for (uint8_t i = 0; i < plan->count; i++) {
-    if (plan_is_repeat(&rung, &plan->alarms[i])) {
+  for (uint8_t i = 0; i < sent.count; i++) {
+    const Alarm *alarm = &sent.alarms[i];
+    if (plan_is_repeat(&rung, alarm)) {
       APP_LOG(APP_LOG_LEVEL_INFO, "Sync: alarm %d at %ld already rang; left out", i,
-              (long)plan->alarms[i].alarm_time);
+              (long)alarm->alarm_time);
       continue;
     }
-    const WakeupId id = wakeup_schedule(plan->alarms[i].alarm_time, kept, true);
+    if (plan_end_is_covered(&sent, &rung, snooze_time, alarm)) {
+      APP_LOG(APP_LOG_LEVEL_INFO, "Sync: end reminder %d at %ld is beside an alarm; left out", i,
+              (long)alarm->alarm_time);
+      continue;
+    }
+    // Only a start alarm is worth the system's "wakeup missed" message.
+    const WakeupId id = wakeup_schedule(alarm->alarm_time, kept, !alarm->is_end);
     if (id < 0) {
       APP_LOG(APP_LOG_LEVEL_WARNING, "Sync: alarm %d at %ld refused: %ld; left out", i,
-              (long)plan->alarms[i].alarm_time, (long)id);
+              (long)alarm->alarm_time, (long)id);
       continue;
     }
-    plan->alarms[kept++] = plan->alarms[i];
+    plan->alarms[kept++] = *alarm;
   }
   plan->count = kept;
   // The phone keeps the refresh clear of the alarms, but not of the snooze.
@@ -152,6 +163,15 @@ static void prv_schedule_wakeups(Plan *plan) {
     APP_LOG(APP_LOG_LEVEL_WARNING, "Sync: refresh at %ld refused: %ld", (long)plan->refresh_time,
             (long)id);
   }
+}
+
+bool sync_reschedule(void) {
+  // Static: the app stack is small, and the snooze check above this call holds a plan too.
+  static Plan plan;
+  store_load_plan(&plan);
+  prv_schedule_wakeups(&plan);
+  store_save_plan(&plan);
+  return store_snooze_time() != 0;
 }
 
 /*
@@ -191,14 +211,17 @@ static void prv_store_alarm(DictionaryIterator *iter, int32_t index) {
   }
   const Tuple *alarm_time = dict_find(iter, MESSAGE_KEY_ALARM_TIME);
   const Tuple *meeting_start = dict_find(iter, MESSAGE_KEY_MEETING_START);
+  // An end reminder has MEETING_END in place of MEETING_START.
+  const Tuple *meeting_end = dict_find(iter, MESSAGE_KEY_MEETING_END);
   const Tuple *title = dict_find(iter, MESSAGE_KEY_TITLE);
-  if (!alarm_time || !meeting_start || !title) {
+  if (!alarm_time || (!meeting_start && !meeting_end) || !title) {
     APP_LOG(APP_LOG_LEVEL_WARNING, "Sync: alarm %ld message lacks a field", (long)index);
     return;
   }
   Alarm *alarm = &s_incoming.alarms[index];
   alarm->alarm_time = prv_int(alarm_time);
-  alarm->meeting_start = prv_int(meeting_start);
+  alarm->is_end = meeting_end != NULL;
+  alarm->meeting_start = prv_int(alarm->is_end ? meeting_end : meeting_start);
   strncpy(alarm->title, title->value->cstring, PLAN_TITLE_SIZE - 1);
   alarm->title[PLAN_TITLE_SIZE - 1] = '\0';
   s_received_mask |= 1u << index;

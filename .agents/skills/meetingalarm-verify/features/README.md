@@ -38,6 +38,7 @@ Each feature file starts with an H1 title and one paragraph about the user-visib
 - [Vibration picker](./vibration-picker.md): added in v1.2.0. Down long press opens the Vibrations screen: Select plays one round of a pattern, Select long press uses it once the phone saved it.
 - [Test alarm](./test-alarm.md): Select long press (or Save and test on watch) rings a test alarm with the saved vibration and limit. Up snoozes it to now + 1 minute; the other buttons dismiss it.
 - [Meeting alarm](./meeting-alarm.md): the wakeup the lead time before a meeting rings with the saved alarm settings, and dismiss closes the app.
+- [End reminder](./end-reminder.md): added after v1.10.0. Off by default. One short buzz at the end of a meeting, or 2 or 5 min before it, on a screen that closes by itself.
 - [Snooze](./snooze.md): added in v1.1.0. Up on a meeting or test alarm rings it again at the meeting start, or shows "Can't snooze: another alarm is due" (another snooze pending, or another wakeup within 60 s).
 - [Off state](./off-state.md): added in v1.1.0. With alarms off, nothing rings or syncs, and the app shows "Alarms are off".
 - [Refresh wakeup](./refresh-wakeup.md): the planned refresh and the fallback refresh when a sync fails.

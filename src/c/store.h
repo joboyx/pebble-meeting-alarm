@@ -54,6 +54,14 @@ void store_load_plan(Plan *plan);
 void store_commit_plan(const Plan *plan, time_t synced_at);
 
 /**
+ * Writes a plan whose wakeups changed on the watch, with no sync: the sync
+ * time and the last error stay.
+ *
+ * @param plan The plan to store.
+ */
+void store_save_plan(const Plan *plan);
+
+/**
  * Replaces the stored refresh time, for a refresh wakeup scheduled outside a
  * commit (the fallback refresh).
  *

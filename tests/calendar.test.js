@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { eventsFromEnvelope } = require('../src/pkjs/calendar.js');
 
 // Same shapes the Pebble app's built-in Calendar plugin sends.
-function instance(id, title, startsAt, allDay, calendar) {
+function instance(id, title, startsAt, endsAt, allDay, calendar) {
   return {
     instanceId: id,
     properties: {
@@ -15,25 +15,29 @@ function instance(id, title, startsAt, allDay, calendar) {
         longText: { text: allDay ? 'All day' : '09:30' },
         timestamp: { value: startsAt }
       },
+      ends_at: {
+        shortText: { text: allDay ? 'All day' : '10:00' },
+        timestamp: { value: endsAt }
+      },
       all_day: { boolean: { value: allDay } },
       calendar: { shortText: { text: calendar } }
     }
   };
 }
 
-test('reads title, start, all-day flag and calendar name from each plugin instance', () => {
+test('reads title, start, end, all-day flag and calendar name from each plugin instance', () => {
   const envelope = {
     pluginUuid: 'plugin',
     validUntilMs: null,
     instances: [
-      instance('0', 'Company holiday', 1767225600, true, 'Holidays'),
-      instance('1', 'Standup', 1767232800, false, 'Work')
+      instance('0', 'Company holiday', 1767225600, 1767312000, true, 'Holidays'),
+      instance('1', 'Standup', 1767232800, 1767234600, false, 'Work')
     ]
   };
 
   assert.deepEqual(eventsFromEnvelope(envelope), [
-    { title: 'Company holiday', start: 1767225600, allDay: true, calendar: 'Holidays' },
-    { title: 'Standup', start: 1767232800, allDay: false, calendar: 'Work' }
+    { title: 'Company holiday', start: 1767225600, end: 1767312000, allDay: true, calendar: 'Holidays' },
+    { title: 'Standup', start: 1767232800, end: 1767234600, allDay: false, calendar: 'Work' }
   ]);
 });
 

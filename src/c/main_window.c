@@ -84,7 +84,7 @@ static void prv_load_status(void) {
   const time_t now = time(NULL);
   s_upcoming_count = 0;
   for (uint8_t i = 0; i < s_plan.count; i++) {
-    if (s_plan.alarms[i].meeting_start > now) {
+    if (!s_plan.alarms[i].is_end && s_plan.alarms[i].meeting_start > now) {
       s_upcoming[s_upcoming_count++] = i;
     }
   }

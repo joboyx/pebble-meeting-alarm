@@ -40,6 +40,15 @@ void sync_init(SyncFinishedHandler on_finished, SyncTestAlarmHandler on_test_ala
 void sync_start(void);
 
 /**
+ * Schedules the stored plan's wakeups again around the stored snooze. An end
+ * reminder that gives way to the snooze leaves the stored plan.
+ *
+ * @return true when the snooze wakeup is scheduled; false when the Wakeup API
+ *   refused it (the snooze is then forgotten).
+ */
+bool sync_reschedule(void);
+
+/**
  * Tells whether a sync is waiting for the phone.
  *
  * @return true from sync_start() until the sync ends.

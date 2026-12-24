@@ -399,6 +399,10 @@ void alarm_window_show(const Alarm *alarm, bool test, AlarmDismissedHandler on_d
   prv_start_pulse();
 }
 
+bool alarm_window_is_open(void) {
+  return s_window != NULL;
+}
+
 void alarm_window_close(void) {
   if (s_window) {
     window_stack_remove(s_window, true);
