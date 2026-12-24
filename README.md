@@ -24,6 +24,7 @@ The screenshots come from the emulator. The meetings in them are the SDK's sampl
 ## How it works
 
 - **Alarm before each meeting.** The watch wakes up one minute before a meeting (you can change the lead time) and vibrates until you press a button or the ring time ends.
+- **Meetings added late still ring.** When the lead time has already passed at the sync, the alarm rings at the meeting start.
 - **Snooze to the start.** Up snoozes the alarm to the meeting start. The other buttons dismiss it. A touch does not dismiss it.
 - **Calendar from the Pebble app.** The phone reads your meetings through the Pebble app's Calendar plugin, plans the alarms and sends them to the watch. The watch stores the plan and schedules the wakeups, so alarms ring when the phone is away.
 - **Launcher glance.** The Meeting Alarm entry in the watch launcher counts down to the next meeting ("in 25 min · Team standup").
@@ -54,7 +55,7 @@ Open them in the Pebble app: Meeting Alarm, then the gear, then **Settings**. Th
 | ------- | ------- | ------ |
 | Meeting alarms | On | Off cancels every alarm and sync on the watch. |
 | Calendars | All on | An off calendar never rings. The page lists the calendars with events in the next 7 days. |
-| Ring before the meeting | 1 min | 0, 1, 2, 5 or 10 min. |
+| Ring before the meeting | 1 min | 0, 1, 2, 5 or 10 min. 0 rings at the start. |
 | Skip all-day events | On | All-day events do not ring. |
 | Vibration | Reveille | Reveille, Pulse, Jackhammer, Heartbeat or Nudge. |
 | Ring for up to | 2 min | 30 s, 1, 2 or 5 min. |
@@ -72,6 +73,10 @@ Hold **Down** on the main screen to open it. Each row shows the length of one ro
 ## Privacy
 
 No network access. Your calendar stays on your phone and watch. Meeting Alarm reads only the calendars that you allow in the Pebble app.
+
+## Scope
+
+Meeting Alarm does one job: you do not miss the start of a meeting. A change belongs here when it makes that more certain. These do not: alarms at the end of an event, Pomodoro or other timers, and silent reminders that go away by themselves. The MIT license lets you fork the app for them.
 
 ## Limitations
 
