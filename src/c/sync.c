@@ -118,16 +118,24 @@ static time_t prv_reschedule_snooze(void) {
 }
 
 /*
- * Schedules the plan's wakeups. An alarm whose wakeup is refused (within
- * 60 s of the snooze, or its time passed while the plan arrived) will not
- * ring, so it is left out of the plan; the kept alarms move up so that each
- * wakeup cookie stays the alarm's index.
+ * Schedules the plan's wakeups. An alarm at the start of a meeting that
+ * already rang is left out. An alarm whose wakeup is refused (within 60 s of
+ * the snooze, or its time passed while the plan arrived) will not ring, so it
+ * is left out too; the kept alarms move up so that each wakeup cookie stays
+ * the alarm's index.
  */
 static void prv_schedule_wakeups(Plan *plan) {
   wakeup_cancel_all();
   const time_t snooze_time = prv_reschedule_snooze();
+  RungLog rung;
+  store_load_rung(&rung);
   uint8_t kept = 0;
   for (uint8_t i = 0; i < plan->count; i++) {
+    if (plan_is_repeat(&rung, &plan->alarms[i])) {
+      APP_LOG(APP_LOG_LEVEL_INFO, "Sync: alarm %d at %ld already rang; left out", i,
+              (long)plan->alarms[i].alarm_time);
+      continue;
+    }
     const WakeupId id = wakeup_schedule(plan->alarms[i].alarm_time, kept, true);
     if (id < 0) {
       APP_LOG(APP_LOG_LEVEL_WARNING, "Sync: alarm %d at %ld refused: %ld; left out", i,
@@ -146,10 +154,24 @@ static void prv_schedule_wakeups(Plan *plan) {
   }
 }
 
+/*
+ * Tells whether an alarm or snooze is about to ring, so the stored plan must
+ * stay. The ring starts the next sync.
+ */
+static bool prv_must_hold(void) {
+  Plan stored;
+  store_load_plan(&stored);
+  return plan_must_hold(&stored, store_snooze_time(), time(NULL));
+}
+
 static bool prv_commit(int32_t count, int32_t refresh_time) {
   if (!plan_is_complete(s_received_mask, count)) {
     APP_LOG(APP_LOG_LEVEL_WARNING, "Sync: incomplete plan (count %ld, mask 0x%lx); kept old plan",
             (long)count, (unsigned long)s_received_mask);
+    return false;
+  }
+  if (prv_must_hold()) {
+    APP_LOG(APP_LOG_LEVEL_INFO, "Sync: an alarm is about to ring; kept old plan");
     return false;
   }
   s_incoming.count = count;

@@ -192,7 +192,7 @@ var plan = (function () {
     tooSoon: 'starts too soon',
     sameMinute: 'same minute as the event above',
     full: 'after ' + plan.MAX_ALARMS + ' alarms: a later sync adds it',
-    tooClose: 'within 60 s of the alarm before'
+    tooClose: 'within 60 s of another alarm'
   };
   var S = plan.settingsWithDefaults(INPUT.settings);
   S.mutedCalendars = S.mutedCalendars.slice();
@@ -282,7 +282,8 @@ var plan = (function () {
     $('plan').innerHTML = result.rows.length ? result.rows.map(function (row) {
       if (row.reason === null) {
         return '<li><span class="when">' + esc(when(row.alarmTime)) + '</span><span class="nm">' + esc(row.alarmTitle) +
-          '</span><span class="mt">Starts ' + esc(clock(new Date(row.start * 1000))) + ' · ' + esc(row.calendar) + '</span></li>';
+          '</span><span class="mt">Starts ' + esc(clock(new Date(row.start * 1000))) + ' · ' + esc(row.calendar) +
+          (row.late ? ' · at the start, unless it already rang' : '') + '</span></li>';
       }
       var why = row.reason === 'muted' ? row.calendar + ' is off'
         : row.reason === 'tooSoon' && row.start <= nowS ? 'already started' : REASON_TEXT[row.reason];

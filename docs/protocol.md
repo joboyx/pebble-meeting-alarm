@@ -10,7 +10,7 @@ Declared in `package.json` → `pebble.messageKeys`; in C use `MESSAGE_KEY_<NAME
 | --------------- | ------------- | ------ | ----------------------------------------------------------- |
 | `REQUEST_SYNC`  | watch → phone | int    | any (`1`); asks for a new plan                              |
 | `ALARM_INDEX`   | phone → watch | int    | position of the alarm in the plan, `0`‥`5`                  |
-| `ALARM_TIME`    | phone → watch | int    | unix seconds of the wakeup = `MEETING_START` − the lead time |
+| `ALARM_TIME`    | phone → watch | int    | unix seconds of the wakeup = `MEETING_START` − the lead time, or `MEETING_START` for a late alarm |
 | `MEETING_START` | phone → watch | int    | unix seconds of the meeting start                           |
 | `TITLE`         | phone → watch | string | UTF-8, at most 48 bytes (buffer of 49 with the terminator)  |
 | `SYNC_DONE`     | phone → watch | int    | `1`; marks the last message of a plan                       |
@@ -52,6 +52,8 @@ All times are integer unix seconds (UTC), sent as int32.
 
 - Store the settings message at once. `ENABLED: 0` turns alarms off: cancel every wakeup of the app (alarms, snooze, refresh), store an empty plan, set the glance to "Alarms off", and end the sync. The main screen then shows "Alarms are off" and "Turn them on in the Pebble app settings". No wakeup is left, so nothing syncs until the user opens the app.
 - Buffer the alarm messages by `ALARM_INDEX`. On `SYNC_DONE`, commit only when indexes `0`‥`ALARM_COUNT − 1` all arrived; otherwise keep the old plan.
+- Hold: while a stored alarm or the pending snooze rings within 35 s, a complete plan is not committed and the old plan stays. The phone plans no alarm within 30 s of now, so the new plan lacks that ring and a commit would cancel it. Each ring starts a sync, which brings the new plan.
+- Record the start of each meeting that rings (the newest 6). A commit leaves out an alarm at the start of a meeting that already rang.
 - Commit = cancel the app's old wakeups, schedule the pending snooze again (a snooze whose time passed is dropped), schedule each `ALARM_TIME`, then schedule the refresh, moved forward until it is at least 60 s from the snooze, and persist the plan.
 - A refresh wakeup is used up when it fires. Before it syncs, a refresh launch schedules a fallback refresh at now + 20 min, moved forward until it is at least 60 s from every stored alarm time, meeting start and the snooze, and stores it as the plan's refresh time. A failed sync keeps it; a commit replaces it.
 - On `SYNC_ERROR`, keep the old plan and wakeups.
@@ -81,9 +83,10 @@ The plan already respects the Wakeup API limits (8 wakeups per app, a one-minute
 
 - Events of a calendar in `mutedCalendars` are left out. Calendars are matched by name, so two calendars with the same name are on or off together.
 - All-day events are left out while `skipAllDay` is on.
-- Meetings that start `leadS` + 30 s or less from now are left out (their wakeup would be within 30 s of now).
+- Meetings that start 30 s or less from now are left out (no wakeup is planned that close).
+- A meeting whose lead time is 30 s or less from now, or already passed (it was added or moved late), rings at its start: `ALARM_TIME` = `MEETING_START`. The phone does not know which meetings rang, so it also plans this late alarm for a meeting that rang on time; the watch leaves that one out.
 - Meetings that start in the same minute become one alarm titled `<first title> +N`.
-- `ALARM_TIME` = meeting start − `leadS`. Alarm times are sorted and at least 60 s apart; a later alarm closer than 60 s is left out.
+- `ALARM_TIME` = meeting start − `leadS`, except for late alarms. Alarm times are sorted and at least 60 s apart; an alarm closer than 60 s to a kept one is left out. Alarms on time are kept first, so a late alarm never takes the place of one on time.
 - At most 6 alarms; the other 2 wakeup slots are the snooze and the refresh.
 - `REFRESH_TIME` = the earlier of the next sync slot and (6th alarm + 60 s, only when 6 alarms were kept), moved forward until it is at least 60 s from every alarm time and every meeting start (a snooze rings at a meeting start).
 - Sync slots run on the local clock: from `activeStart`, every `activeEveryS` until `activeEnd`; from `activeEnd`, every `outsideEveryS` until the next `activeStart`. An `activeEnd` at or before `activeStart` crosses midnight. The next slot is the first one more than 30 s after now.

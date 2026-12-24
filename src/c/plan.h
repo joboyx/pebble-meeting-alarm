@@ -51,7 +51,8 @@ _Static_assert(PLAN_MAX_ALARMS + 2 <= PLAN_MAX_WAKEUPS,
 #define PLAN_WAKEUP_WINDOW_S 60
 
 /**
- * Wakeup API: no wakeup within this many seconds of the current time.
+ * No wakeup is planned within this many seconds of now, so its time cannot
+ * pass before it is scheduled (the Wakeup API refuses a time that passed).
  */
 #define PLAN_WAKEUP_MIN_DELAY_S 30
 
@@ -73,6 +74,52 @@ typedef struct {
   Alarm alarms[PLAN_MAX_ALARMS];
   int32_t refresh_time;
 } Plan;
+
+/**
+ * A new plan waits while a stored alarm or snooze rings within this many
+ * seconds. The phone plans no alarm that close (PLAN_WAKEUP_MIN_DELAY_S), so
+ * the new plan lacks this ring and a commit would cancel it. The extra 5 s
+ * keep the ring when its time comes near while a commit runs.
+ */
+#define PLAN_HOLD_S (PLAN_WAKEUP_MIN_DELAY_S + 5)
+
+/**
+ * Meetings that rang, newest first, by meeting start (unix seconds). Unused
+ * entries are 0.
+ */
+typedef struct {
+  int32_t starts[PLAN_MAX_ALARMS];
+} RungLog;
+
+/**
+ * Tells whether a new plan must wait, because a wakeup of the stored plan
+ * rings within PLAN_HOLD_S and the new plan lacks it.
+ *
+ * @param plan The stored plan.
+ * @param snooze_time The pending snooze wakeup, or 0 when there is none.
+ * @param now The current time (unix seconds).
+ * @return true while the stored plan must stay.
+ */
+bool plan_must_hold(const Plan *plan, time_t snooze_time, time_t now);
+
+/**
+ * Records that a meeting rang. The oldest entry drops out of a full log.
+ *
+ * @param log The log to change.
+ * @param meeting_start The start of the meeting that rang.
+ */
+void plan_rung_add(RungLog *log, int32_t meeting_start);
+
+/**
+ * Tells whether an alarm would ring a meeting a second time. The phone does
+ * not know what rang: after a meeting's lead time passed, it plans the alarm
+ * at the meeting start (docs/protocol.md).
+ *
+ * @param log The meetings that rang.
+ * @param alarm An alarm of a new plan.
+ * @return true for an alarm at the start of a meeting that already rang.
+ */
+bool plan_is_repeat(const RungLog *log, const Alarm *alarm);
 
 /**
  * Tells whether a received plan is complete.

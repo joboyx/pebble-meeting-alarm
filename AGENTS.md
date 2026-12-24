@@ -9,8 +9,8 @@ Meeting Alarm: a Pebble C watchapp plus PebbleKit JS, one platform: `emery` (Peb
 | `package.json`         | Pebble manifest (`pebble` section): UUID, `messageKeys`, `Calendar` permission; npm scripts |
 | `src/c/main.c`         | Watch entry: launch reason → screen, exit rules after a wakeup launch |
 | `src/c/sync.c`         | AppMessage: REQUEST_SYNC with retries, settings message (Off cancels every wakeup), plan buffer, commit (wakeups, storage, glance), TEST_ALARM, PATTERN_PICK (stored on the phone's ACK) |
-| `src/c/store.c`        | Persistent storage of the committed plan, last sync time, last error, alarm settings, the one snoozed alarm |
-| `src/c/plan.c`         | Plan types, wakeup cookies, pure checks (plan complete, alarm for cookie, refresh time moved clear of the other wakeups, snooze time and snooze check) |
+| `src/c/store.c`        | Persistent storage of the committed plan, last sync time, last error, alarm settings, the one snoozed alarm, the meetings that rang |
+| `src/c/plan.c`         | Plan types, wakeup cookies, pure checks (plan complete, alarm for cookie, refresh time moved clear of the other wakeups, snooze time and snooze check, hold before a ring, repeat check) |
 | `src/c/pattern.c`      | Vibration pattern tables in PATTERN id order, one round of a pattern (pure); `scripts/build-settings-page.js` reads the tables for the page |
 | `src/c/ringer.c`       | Repeating vibration in the chosen pattern, pause between repeats, ring length limit, optional backlight; one-round preview |
 | `src/c/alarm_window.c` | Alarm screen, house dark: hero start time, bell in pulsing rings (blue before the start, pink-red at it), action bar (Up = zz snoozes to the meeting start until 30 s before it, Select and Down = ✕ dismiss; touch does not); ringing before and at the start, snoozed confirmation, missed screen |
@@ -29,7 +29,7 @@ Meeting Alarm: a Pebble C watchapp plus PebbleKit JS, one platform: `emery` (Peb
 | `tests/*.test.js`      | `node --test` unit tests for the pure JS modules and the release workflows |
 | `tests/c/`             | Host-compiled C tests for the pure C checks, the vibration patterns and the screen rules (`make -C tests/c`) |
 | `docs/protocol.md`     | Watch ↔ phone message contract and plan rules: read before changing either side |
-| `scripts/`             | `setup.sh` (bootstrap), `doctor.sh` (read-only readiness check), `build-settings-page.js` (below), `tag-release.sh` (next version and tag; the release workflow runs it) |
+| `scripts/`             | `setup.sh` (bootstrap), `doctor.sh` (read-only readiness check), `build-settings-page.js` (below), `tag-release.sh` (next version and tag; the release workflow runs it), `release-notes.sh` (commit subjects to user release notes) |
 | `scripts/build-settings-page.js` | Writes the gitignored `src/pkjs/settings_page.js` (template + `plan.js` + patterns) during `pebble build` |
 | `.github/workflows/`   | CI runs the gate; a green merge to `main` is released                |
 

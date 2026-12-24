@@ -42,6 +42,10 @@ scripts/setup.sh      # pebble-tool and the SDK through uv, then a read-only rea
 
 `AGENTS.md` has the full file map.
 
+## Scope
+
+The app does one job: you do not miss the start of a meeting. The [README](README.md#scope) says what fits and what does not. For a new feature, open an issue before you write code.
+
 ## Rules
 
 - **ES5 on the phone.** PebbleKit JS runs in the phone app's JS engine. Keep `src/pkjs/` in ES5: `var`, `function`, CommonJS `require`. No arrow functions, `let`, `const` or template strings there.
@@ -71,6 +75,7 @@ Every change goes to `main` through a pull request.
 
 - Make a branch with the name `<type>/<short-description>`, where the type is `feat`, `fix`, `docs`, `chore` or `ci`.
 - Use [Conventional Commits](https://www.conventionalcommits.org/) with a scope, for example `fix(sync): retry after a phone timeout`.
+- Write the subject of a `feat` or `fix` commit for the people who use the app: it becomes the release note in the store. Commits with the scope `ci`, `docs`, `publish`, `release`, `store` or `verify`, and all other types, stay out of the notes.
 - Run `npm run check` before you push.
 - Describe what changed and how you tested it: the emulator steps, and the watch steps when the change needs a real watch.
 

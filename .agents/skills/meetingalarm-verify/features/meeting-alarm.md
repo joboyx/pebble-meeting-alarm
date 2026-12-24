@@ -6,6 +6,7 @@ Before each planned meeting, a wakeup opens the app and rings: after v1.2.0 the 
 
 - `alarm-wakeup` the watch wakes the app at the meeting start minus the lead time and rings.
 - `alarm-dismiss` a button dismisses (any button with Snooze off; Back, Select or Down with Snooze on), then the app exits within 10 s or when its sync ends.
+- `alarm-late` a meeting first synced after its lead time rings at its start; a meeting that already rang does not ring again.
 - `alarm-merged` meetings that start in the same minute ring once, titled `<first title> +N`.
 - `alarm-feel` added in v1.1.0: the ring uses the saved vibration, stops at the saved "Ring for up to" limit, pauses the saved time between rounds, and lights the backlight only with "Flash backlight" on.
 - `alarm-filter` added in v1.1.0: a meeting in a calendar switched off, or an all-day event with "Skip all-day events" on, never rings.
@@ -22,6 +23,7 @@ Preconditions:
 
 - **Wakeup.** Not reproduced on the emulator (see the gotchas). Report `watch only`. On the watch: add a meeting 5 minutes ahead, open the app, and check that the list shows it. Then wait, and ask the operator whether the watch rang at the start minus the lead (1 minute by default).
 - **Dismiss.** On the watch, the operator presses a button other than Up (or any button with Snooze off). The app closes within about 10 s.
+- **Late.** On the emulator, open the app for the first time less than 90 s before the sample event starts (lead 1 minute): the list shows it with "at start" on the alarm line. The ring, and no second ring at the start after a normal ring, are `watch only`: with a 5 minute lead, add a meeting 3 minutes ahead and open the app; it rings at its start. Then let a meeting ring on time, dismiss it, and check that nothing rings at its start.
 - **Merged title.** Covered by the planner unit tests (`npm test`). On the watch: two meetings in the same minute show one row `<title> +1`.
 - **Feel.** `watch only`. Save a vibration other than Reveille, a 30 s limit and the backlight off, then let a meeting ring: the operator confirms the rhythm changed, the ring stops after about 30 s, and the backlight stays off. The test alarm from **Save and test on watch** rings the same way ([test-alarm.md](./test-alarm.md)).
 - **Filter.** Planner unit tests (`npm test`) cover the muted calendar and the all-day switch. On the watch: switch a calendar off and save; its meetings leave the main list ([settings-page.md](./settings-page.md)).

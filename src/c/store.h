@@ -114,6 +114,28 @@ void store_set_snooze(const SnoozedAlarm *snoozed);
 bool store_get_snooze(SnoozedAlarm *snoozed);
 
 /**
+ * Reads when the pending snooze rings.
+ *
+ * @return Unix seconds, or 0 when no snooze is recorded.
+ */
+time_t store_snooze_time(void);
+
+/**
  * Forgets the snoozed alarm (it rang, or alarms were turned off).
  */
 void store_clear_snooze(void);
+
+/**
+ * Reads the meetings that rang.
+ *
+ * @param log Receives the log; all entries 0 when nothing rang yet.
+ */
+void store_load_rung(RungLog *log);
+
+/**
+ * Records that a meeting rang, so a later sync does not ring it again at its
+ * start.
+ *
+ * @param meeting_start The start of the meeting (unix seconds).
+ */
+void store_add_rung(int32_t meeting_start);

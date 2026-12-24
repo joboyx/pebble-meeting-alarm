@@ -113,17 +113,14 @@ jobs:
           RELEASE_NOTES: ${{ runner.temp }}/release-notes.md
         run: |
           set -euo pipefail
-          # awk (not grep or head) reads all its input and always exits 0, so
-          # no SIGPIPE or no-match status fails the pipeline.
           if prev=$(git describe --tags --abbrev=0 --match 'v*' "v${VERSION}^" 2>/dev/null); then
-            echo "notes: ${prev}..v${VERSION}"
-            git log --no-merges --pretty='- %s' "${prev}..v${VERSION}" \
-              | awk '!/^- chore\(release\):/' >"$RELEASE_NOTES"
+            range="${prev}..v${VERSION}"
           else
-            echo "notes: first release, at most 50 lines"
-            git log --no-merges --pretty='- %s' "v${VERSION}" \
-              | awk '!/^- chore\(release\):/' | awk 'NR <= 50' >"$RELEASE_NOTES"
+            range="v${VERSION}"
           fi
+          echo "notes: ${range}"
+          # Only what changes the app for its users: tests/release-notes.test.js.
+          git log --no-merges --pretty=%s "$range" | bash scripts/release-notes.sh >"$RELEASE_NOTES"
           {
             echo
             echo "Install: open meeting-alarm.pbw on the phone with the Pebble app."
