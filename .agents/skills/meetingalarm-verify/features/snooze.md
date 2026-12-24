@@ -10,6 +10,7 @@ Added in v1.1.0. With Snooze on (the default), Up on a ringing alarm stops the r
 - `snooze-late` a ring held to 30 s before the meeting start loses its zz; Up then dismisses.
 - `snooze-off` with Snooze off in the settings page, Up shows no zz and dismisses.
 - `snooze-zero-lead` with "Ring before the meeting" at 0 min, Up dismisses.
+- `snooze-over-end` an end reminder within 60 s of the meeting start does not refuse the snooze: it leaves the plan ([end-reminder.md](./end-reminder.md)).
 - `snooze-slots` a plan never uses more than 8 wakeups: 6 alarms, 1 snooze, 1 refresh.
 
 ## How to get to it (user POV)

@@ -8,6 +8,7 @@ Added in v1.1.0. The user opens Meeting Alarm's settings in the Pebble app on th
 - `settings-defaults` first open: every calendar on, ring 1 min before, skip all-day events on, Reveille, ring for up to 2 min, 2 s pause, flash backlight on, Snooze on, active hours 8:00 AM to 5:00 PM, sync every 1 h in active hours, every 3 h outside, alarms On.
 - `settings-calendars` one on/off switch per calendar name seen in the next 7 days of events (plus names saved earlier). An off calendar never rings. A calendar seen for the first time is on.
 - `settings-lead` "Ring before the meeting": 0, 1, 2, 5 or 10 min.
+- `settings-end` added after v1.10.0: "Remind at the end of a meeting": Off (default), At the end, 2 min before, 5 min before ([end-reminder.md](./end-reminder.md)). The dry run adds "end reminder <time>" to the line of the meeting.
 - `settings-all-day` "Skip all-day events": on drops all-day events; off lets them ring.
 - `settings-alarm-feel` Vibration (Reveille, Pulse, Jackhammer, Heartbeat, Nudge), "Ring for up to" (30 s, 1, 2 or 5 min), "Pause between repeats" (1, 2 or 5 s), "Flash backlight".
 - `settings-snooze` the Snooze switch turns Up-to-snooze on the alarm screen on or off ([snooze.md](./snooze.md)).

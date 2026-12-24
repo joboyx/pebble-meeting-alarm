@@ -85,6 +85,16 @@ void ui_starts_text(int32_t seconds, char *buffer, size_t size) {
   }
 }
 
+void ui_ends_text(int32_t seconds, char *buffer, size_t size) {
+  if (seconds <= 0) {
+    snprintf(buffer, size, "ends now");
+    return;
+  }
+  char duration[UI_TEXT_SIZE];
+  prv_duration(prv_minutes_up(seconds), duration, sizeof(duration));
+  snprintf(buffer, size, "ends in %s", duration);
+}
+
 void ui_alarm_line(const char *alarm_clock, int32_t lead_s, char *buffer, size_t size) {
   if (lead_s <= 0) {
     snprintf(buffer, size, "Alarm %s · at start", alarm_clock);

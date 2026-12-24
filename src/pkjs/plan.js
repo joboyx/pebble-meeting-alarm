@@ -22,16 +22,23 @@ var UNTITLED = 'Meeting';
 var DAY_S = 24 * 60 * 60;
 
 /**
+ * The `endLeadS` setting that turns the end reminder off.
+ */
+var END_REMINDER_OFF = -1;
+
+/**
  * Settings that the settings page returns and the phone saves. A missing key
  * keeps its default, so a phone with no saved settings plans with these.
- * `pattern` is the index of a vibration in the watch's pattern table
- * (src/c/pattern.c; 0 is Reveille). An `activeEnd` at or before
- * `activeStart` crosses midnight.
+ * `endLeadS` is how long before a meeting's end the end reminder comes: 0 is
+ * at the end, END_REMINDER_OFF is no reminder. `pattern` is the index of a
+ * vibration in the watch's pattern table (src/c/pattern.c; 0 is Reveille). An
+ * `activeEnd` at or before `activeStart` crosses midnight.
  */
 var DEFAULT_SETTINGS = {
   enabled: true,
   mutedCalendars: [],
   leadS: 60,
+  endLeadS: END_REMINDER_OFF,
   skipAllDay: true,
   pattern: 0,
   ringS: 120,
@@ -210,6 +217,61 @@ function calendarList(events, mutedCalendars) {
 }
 
 /**
+ * Lists the end reminders of the events, soonest first.
+ *
+ * - None for a muted calendar, an all-day event, a reminder within 30 s of
+ *   now or before, and one at or before the meeting's own start.
+ * - Meetings that end in the same minute share one reminder, titled
+ *   "<first title> +N".
+ * - None within 60 s of the lead time of a kept meeting: that start alarm
+ *   already marks the moment. This also holds once the lead time passed, as
+ *   the meeting rang then. A late alarm rings at the start instead; the watch
+ *   knows whether it rings, so the watch settles that conflict.
+ */
+function endReminders(rows, startGroups, settings, latestTooSoon) {
+  var reminders = [];
+  if (settings.endLeadS === END_REMINDER_OFF) return reminders;
+  var last = null;
+  rows
+    .filter(function (row) {
+      var time = row.end - settings.endLeadS;
+      return row.reason !== SKIP_REASON.MUTED && !row.allDay && time > latestTooSoon && time > row.start;
+    })
+    .sort(function (a, b) { return a.end - b.end || a.order - b.order; })
+    .forEach(function (row) {
+      var time = row.end - settings.endLeadS;
+      if (last && Math.floor(last.end / 60) === Math.floor(row.end / 60)) {
+        last.extra += 1;
+        return;
+      }
+      var clear = startGroups.every(function (group) {
+        return Math.abs(group.start - settings.leadS - time) > WAKEUP_WINDOW_S;
+      });
+      if (!clear || (last && time - last.alarmTime < WAKEUP_WINDOW_S)) return;
+      last = { end: row.end, title: row.title, extra: 0, row: row, alarmTime: time };
+      reminders.push(last);
+    });
+  return reminders;
+}
+
+/**
+ * Shares the 6 alarm slots: start alarms first, end reminders in the slots
+ * they leave. When the start alarms need every slot, the soonest end reminder
+ * still takes the 6th one if it comes before the 5th start alarm: else a full
+ * day would never have one. A sync before the 6th start alarm, at the latest
+ * the refresh after the 5th, brings it back; that needs the phone.
+ */
+function fillSlots(starts, ends) {
+  var room = MAX_ALARMS;
+  if (starts.length >= MAX_ALARMS && ends.length &&
+      ends[0].alarmTime < starts[MAX_ALARMS - 2].alarmTime) {
+    room -= 1;
+  }
+  var keptStarts = starts.slice(0, room);
+  return { starts: keptStarts, ends: ends.slice(0, MAX_ALARMS - keptStarts.length) };
+}
+
+/**
  * Plans the alarms and tells, for each event, whether it rings and why not.
  *
  * Rules:
@@ -228,23 +290,27 @@ function calendarList(events, mutedCalendars) {
  *   ones, so a late alarm never takes the place of one on time.
  * - The first 6 alarms are kept; the watch keeps 1 wakeup for a snooze and 1
  *   for the refresh.
+ * - With endLeadS on, end reminders take alarm slots too (endReminders,
+ *   fillSlots).
  * - refreshTime is the next sync slot (nextSyncTime), or the last alarm +
  *   60 s when 6 alarms were kept and that is sooner. It then moves forward
  *   until it is at least 60 s from every alarm time and meeting start, so a
  *   snooze to a meeting start never collides with it.
  *
- * @param {Array<{title: string, start: number, allDay: boolean, calendar: string}>} events -
- *   Calendar events; start is in unix seconds.
+ * @param {Array<{title: string, start: number, end: number, allDay: boolean,
+ *   calendar: string}>} events - Calendar events; start and end are in unix seconds.
  * @param {number} now - Current time in unix seconds.
  * @param {Object} [settings] - Saved settings; missing keys use the defaults.
  * @param {number} [utcOffsetS] - Local time minus UTC, in seconds. Default 0.
  * @returns {{rows: Array<{title: string, start: number, allDay: boolean, calendar: string,
  *   reason: (string|null), alarmTime: (number|null), alarmTitle: (string|null),
- *   late: boolean}>,
- *   alarms: Array<{alarmTime: number, meetingStart: number, title: string}>,
+ *   late: boolean, endReminderTime: (number|null)}>,
+ *   alarms: Array<{alarmTime: number, meetingStart: (number|undefined),
+ *   meetingEnd: (number|undefined), title: string}>,
  *   refreshTime: number}} One row per event in start order (reason is a
  *   SKIP_REASON value, null when it rings; late when it rings at the start
- *   because its lead time passed), and the plan.
+ *   because its lead time passed), and the plan. An alarm with meetingEnd is
+ *   an end reminder; every other alarm has meetingStart.
  */
 function dryRun(events, now, settings, utcOffsetS) {
   var s = settingsWithDefaults(settings);
@@ -257,6 +323,7 @@ function dryRun(events, now, settings, utcOffsetS) {
       return {
         title: String(event.title || ''),
         start: Math.floor(Number(event.start)),
+        end: Math.floor(Number(event.end)),
         allDay: !!event.allDay,
         calendar: String(event.calendar === undefined ? '' : event.calendar),
         order: order
@@ -303,15 +370,19 @@ function dryRun(events, now, settings, utcOffsetS) {
   groups.filter(function (g) { return !g.late; }).forEach(keepIfClear);
   groups.filter(function (g) { return g.late; }).forEach(keepIfClear);
   kept.sort(function (a, b) { return a.alarmTime - b.alarmTime; });
-  kept.slice(MAX_ALARMS).forEach(function (g) { g.row.reason = SKIP_REASON.FULL; });
+  var slots = fillSlots(kept, endReminders(rows, kept, s, latestTooSoon));
+  kept.slice(slots.starts.length).forEach(function (g) { g.row.reason = SKIP_REASON.FULL; });
 
-  var alarms = kept.slice(0, MAX_ALARMS).map(function (g) {
+  var alarms = slots.starts.map(function (g) {
     var title = groupTitle(g);
     g.row.alarmTime = g.alarmTime;
     g.row.alarmTitle = title;
     g.row.late = g.late;
     return { alarmTime: g.alarmTime, meetingStart: g.start, title: title };
-  });
+  }).concat(slots.ends.map(function (g) {
+    g.row.endReminderTime = g.alarmTime;
+    return { alarmTime: g.alarmTime, meetingEnd: g.end, title: groupTitle(g) };
+  })).sort(function (a, b) { return a.alarmTime - b.alarmTime; });
 
   var refreshTime = nextSyncTime(current, s, utcOffsetS);
   if (alarms.length === MAX_ALARMS) {
@@ -319,7 +390,8 @@ function dryRun(events, now, settings, utcOffsetS) {
   }
   var busy = [];
   alarms.forEach(function (alarm) {
-    busy.push(alarm.alarmTime, alarm.meetingStart);
+    busy.push(alarm.alarmTime);
+    if (alarm.meetingStart !== undefined) busy.push(alarm.meetingStart);
   });
   // Sorted, so one forward pass settles every conflict.
   busy.sort(function (a, b) { return a - b; }).forEach(function (t) {
@@ -336,7 +408,8 @@ function dryRun(events, now, settings, utcOffsetS) {
         reason: row.reason,
         alarmTime: row.alarmTime,
         alarmTitle: row.alarmTitle || null,
-        late: row.late
+        late: row.late,
+        endReminderTime: row.endReminderTime || null
       };
     }),
     alarms: alarms,
@@ -347,13 +420,14 @@ function dryRun(events, now, settings, utcOffsetS) {
 /**
  * Builds the alarm plan the phone sends to the watch (rules: dryRun).
  *
- * @param {Array<{title: string, start: number, allDay: boolean, calendar: string}>} events -
- *   Calendar events; start is in unix seconds.
+ * @param {Array<{title: string, start: number, end: number, allDay: boolean,
+ *   calendar: string}>} events - Calendar events; start and end are in unix seconds.
  * @param {number} now - Current time in unix seconds.
  * @param {Object} [settings] - Saved settings; missing keys use the defaults.
  * @param {number} [utcOffsetS] - Local time minus UTC, in seconds. Default 0.
- * @returns {{alarms: Array<{alarmTime: number, meetingStart: number, title: string}>,
- *   refreshTime: number}} The plan; all times are integer unix seconds.
+ * @returns {{alarms: Array<{alarmTime: number, meetingStart: (number|undefined),
+ *   meetingEnd: (number|undefined), title: string}>, refreshTime: number}} The
+ *   plan; all times are integer unix seconds.
  */
 function buildPlan(events, now, settings, utcOffsetS) {
   var result = dryRun(events, now, settings, utcOffsetS);
@@ -364,18 +438,17 @@ function buildPlan(events, now, settings, utcOffsetS) {
  * Encodes a plan as the AppMessage dictionaries the phone sends, in order:
  * one message per alarm, then one SYNC_DONE message (see docs/protocol.md).
  *
- * @param {{alarms: Array<{alarmTime: number, meetingStart: number, title: string}>,
- *   refreshTime: number}} plan - The result of buildPlan.
+ * @param {{alarms: Array<{alarmTime: number, meetingStart: (number|undefined),
+ *   meetingEnd: (number|undefined), title: string}>, refreshTime: number}} plan -
+ *   The result of buildPlan.
  * @returns {Array<Object>} AppMessage dictionaries keyed by message key name.
  */
 function planMessages(plan) {
   var messages = plan.alarms.map(function (alarm, index) {
-    return {
-      ALARM_INDEX: index,
-      ALARM_TIME: alarm.alarmTime,
-      MEETING_START: alarm.meetingStart,
-      TITLE: alarm.title
-    };
+    var message = { ALARM_INDEX: index, ALARM_TIME: alarm.alarmTime, TITLE: alarm.title };
+    if (alarm.meetingEnd === undefined) message.MEETING_START = alarm.meetingStart;
+    else message.MEETING_END = alarm.meetingEnd;
+    return message;
   });
   messages.push({
     SYNC_DONE: 1,
@@ -424,6 +497,7 @@ function syncMessages(settings, errorText, events, now, utcOffsetS) {
 
 module.exports = {
   DEFAULT_SETTINGS: DEFAULT_SETTINGS,
+  END_REMINDER_OFF: END_REMINDER_OFF,
   MAX_ALARMS: MAX_ALARMS,
   SKIP_REASON: SKIP_REASON,
   settingsWithDefaults: settingsWithDefaults,

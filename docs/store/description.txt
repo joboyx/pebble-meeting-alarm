@@ -5,7 +5,7 @@ How to use:
 2. In the Pebble app, open the Meeting Alarm settings.
 3. Pick the calendars that ring and press Save. "Save and test on watch" lets you feel the alarm.
 
-Settings: ring 0 to 10 minutes before (0 rings at the start), skip all-day events, 5 vibration patterns, ring length, pause, backlight, snooze, active hours and sync intervals, and an on/off switch. A live preview shows your next alarms. On the watch, hold Down to feel and pick a vibration. The launcher shows your next meeting.
+Settings: ring 0 to 10 minutes before (0 rings at the start), an optional short buzz at the end of a meeting or 2 or 5 minutes before it, skip all-day events, 5 vibration patterns, ring length, pause, backlight, snooze, active hours and sync intervals, and an on/off switch. A live preview shows your next alarms. On the watch, hold Down to feel and pick a vibration. The launcher shows your next meeting.
 
 Privacy: No network access. Your calendar stays on your phone and watch. Meeting Alarm reads only the calendars that you allow in the Pebble app.
 

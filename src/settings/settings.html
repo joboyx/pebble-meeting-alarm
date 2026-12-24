@@ -98,6 +98,11 @@
         <div class="t">Ring before the meeting</div>
         <div class="seg" data-k="leadS"></div>
       </div>
+      <div class="row stack">
+        <div class="t">Remind at the end of a meeting</div>
+        <div class="seg" data-k="endLeadS"></div>
+        <div class="info">One short buzz and a screen that closes by itself. It is left out when a start alarm rings within a minute of it.</div>
+      </div>
       <div class="row">
         <div class="txt"><div class="t">Skip all-day events</div><div class="s">Holidays and out-of-office days do not ring at midnight</div></div>
         <button class="sw" role="switch" data-k="skipAllDay" aria-label="Skip all-day events"><i></i></button>
@@ -181,6 +186,7 @@ var plan = (function () {
 
   var CHOICES = {
     leadS: [[0, '0 min'], [60, '1 min'], [120, '2 min'], [300, '5 min'], [600, '10 min']],
+    endLeadS: [[plan.END_REMINDER_OFF, 'Off'], [0, 'At the end'], [120, '2 min before'], [300, '5 min before']],
     pattern: PATTERNS.map(function (p, id) { return [id, p.name]; }),
     ringS: [[30, '30 s'], [60, '1 min'], [120, '2 min'], [300, '5 min']],
     gapMs: [[1000, '1 s'], [2000, '2 s'], [5000, '5 s']],
@@ -280,16 +286,17 @@ var plan = (function () {
     }
     var result = plan.dryRun(EVENTS, nowS, S, offsetS);
     $('plan').innerHTML = result.rows.length ? result.rows.map(function (row) {
+      var end = row.endReminderTime ? ' · end reminder ' + clock(new Date(row.endReminderTime * 1000)) : '';
       if (row.reason === null) {
         return '<li><span class="when">' + esc(when(row.alarmTime)) + '</span><span class="nm">' + esc(row.alarmTitle) +
           '</span><span class="mt">Starts ' + esc(clock(new Date(row.start * 1000))) + ' · ' + esc(row.calendar) +
-          (row.late ? ' · at the start, unless it already rang' : '') + '</span></li>';
+          (row.late ? ' · at the start, unless it already rang' : '') + esc(end) + '</span></li>';
       }
       var why = row.reason === 'muted' ? row.calendar + ' is off'
         : row.reason === 'tooSoon' && row.start <= nowS ? 'already started' : REASON_TEXT[row.reason];
       var start = row.allDay ? dayName(row.start) + ', all day' : when(row.start);
       return '<li class="skip"><span class="when">No alarm</span><span class="nm">' + esc(row.title || 'Meeting') +
-        '</span><span class="mt">' + esc(start + ' · ' + why) + '</span></li>';
+        '</span><span class="mt">' + esc(start + ' · ' + why + end) + '</span></li>';
     }).join('') : '<li class="skip msg"><span class="when">No alarm</span><span class="nm">' +
       (INPUT.error ? 'Calendar not read' : 'No events in the next 7 days') + '</span></li>';
     $('next').textContent = result.alarms.length + ' of ' + plan.MAX_ALARMS + ' alarm slots used · next sync ' + when(result.refreshTime);

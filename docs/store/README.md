@@ -6,7 +6,7 @@ Assets and setup for the Meeting Alarm listing in the [Pebble App Store](https:/
 
 | File | What it is | Size |
 | ---- | ---------- | ---- |
-| `description.txt` | Store description text. | 1288 bytes |
+| `description.txt` | Store description text. | 1364 bytes |
 | `icon-small-80.png` | Small store icon. | 80 × 80 px |
 | `icon-large-144.png` | Large store icon. | 144 × 144 px |
 | `banner-720x320.png` | Store banner. | 720 × 320 px |

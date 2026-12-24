@@ -25,11 +25,40 @@ void plan_rung_add(RungLog *log, int32_t meeting_start) {
 }
 
 bool plan_is_repeat(const RungLog *log, const Alarm *alarm) {
-  if (alarm->alarm_time < alarm->meeting_start) {
+  if (alarm->is_end || alarm->alarm_time < alarm->meeting_start) {
     return false;
   }
   for (size_t i = 0; i < PLAN_MAX_ALARMS; i++) {
     if (log->starts[i] == alarm->meeting_start) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool plan_end_is_covered(const Plan *plan, const RungLog *log, time_t snooze_time,
+                         const Alarm *alarm) {
+  if (!alarm->is_end) {
+    return false;
+  }
+  if (snooze_time && prv_gap(alarm->alarm_time, snooze_time) <= PLAN_WAKEUP_WINDOW_S) {
+    return true;
+  }
+  for (uint8_t i = 0; i < plan->count; i++) {
+    const Alarm *other = &plan->alarms[i];
+    if (!other->is_end && !plan_is_repeat(log, other) &&
+        prv_gap(alarm->alarm_time, other->alarm_time) <= PLAN_WAKEUP_WINDOW_S) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool plan_end_blocks_snooze(const Plan *plan, time_t snooze_time, time_t now) {
+  for (uint8_t i = 0; i < plan->count; i++) {
+    const Alarm *alarm = &plan->alarms[i];
+    if (alarm->is_end && alarm->alarm_time > now &&
+        prv_gap(snooze_time, alarm->alarm_time) < PLAN_WAKEUP_WINDOW_S) {
       return true;
     }
   }
@@ -99,6 +128,9 @@ PlanSnooze plan_snooze_check(const Plan *plan, time_t snooze_time, time_t pendin
     return PLAN_SNOOZE_REFUSED;
   }
   for (uint8_t i = 0; i < plan->count; i++) {
+    if (plan->alarms[i].is_end) {
+      continue;
+    }
     const time_t alarm_time = plan->alarms[i].alarm_time;
     // An alarm at or before now already rang: its wakeup is gone.
     if (alarm_time > now && prv_gap(snooze_time, alarm_time) < PLAN_WAKEUP_WINDOW_S) {

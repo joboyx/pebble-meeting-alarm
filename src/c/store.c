@@ -34,7 +34,7 @@ void store_load_plan(Plan *plan) {
   }
 }
 
-void store_commit_plan(const Plan *plan, time_t synced_at) {
+void store_save_plan(const Plan *plan) {
   for (uint8_t i = 0; i < plan->count; i++) {
     persist_write_data(KEY_ALARM_BASE + i, &plan->alarms[i], sizeof(Alarm));
   }
@@ -43,6 +43,10 @@ void store_commit_plan(const Plan *plan, time_t synced_at) {
   }
   persist_write_int(KEY_ALARM_COUNT, plan->count);
   persist_write_int(KEY_REFRESH_TIME, plan->refresh_time);
+}
+
+void store_commit_plan(const Plan *plan, time_t synced_at) {
+  store_save_plan(plan);
   persist_write_int(KEY_LAST_SYNC, synced_at);
   persist_delete(KEY_LAST_ERROR);
 }

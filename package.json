@@ -50,7 +50,8 @@
       "BACKLIGHT",
       "SNOOZE",
       "TEST_ALARM",
-      "PATTERN_PICK"
+      "PATTERN_PICK",
+      "MEETING_END"
     ],
     "resources": {
       "media": [

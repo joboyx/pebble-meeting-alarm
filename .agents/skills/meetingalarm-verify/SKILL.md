@@ -104,6 +104,9 @@ Watch (`<file>:<line>> ` prefix in `logs.txt`):
 | `Sync: an alarm is about to ring; kept old plan` | A complete plan arrived within 35 s before a stored alarm or snooze: the old plan and its wakeups stay |
 | `Sync: alarm %d at %ld already rang; left out` | The plan had an alarm at the start of a meeting that already rang |
 | `Sync: snooze at %ld refused: %ld; dropped` | A commit could not schedule the pending snooze again (for example its time passed); the snooze is forgotten |
+| `Sync: end reminder %d at %ld is beside an alarm; left out` | The plan had an end reminder within 60 s of a start alarm that rings, or of the snooze |
+| `End reminder: meeting ends at %ld` | An end reminder opened its screen and buzzed |
+| `Snooze at %ld replaces an end reminder` | Up snoozed to a time within 60 s of an end reminder: the reminder left the plan |
 | `Test alarm` | Select long press, or TEST_ALARM from the phone |
 | `Snooze wakeup %ld at %ld` | Up snoozed the alarm: wakeup id and snooze time |
 | `Snooze at %ld refused: a snooze is pending, or another wakeup is within 60 s` | Up was refused: another snooze is still pending, or an alarm or the refresh is within 60 s |
@@ -125,6 +128,7 @@ Screens (read them in the screenshot; colours come from `src/c/theme.h`):
 | Snooze refused | "Can't snooze: another alarm is due" in orange in place of "starts in", no zz |
 | Snoozed | Navy fill, zz badge, "Snoozed", "rings again at", the time, the title; 1.5 s, then the same exit as a dismiss |
 | Missed | Black background, slashed bell on a navy disc, "Missed" in orange, the title, "started <time>", hint "Any button: close" |
+| End reminder | Black background: white clock icon on a navy disc, the end time, "ends in 5 min" or "ends now" in blue, the title; no action bar; closes after 10 s ("Closing…" while the sync still runs) |
 | Vibrations | Per pattern the name (a check on the one in use), the round length ("15.1 s", "Saving…" while the phone answers) and a rhythm bar |
 | Launcher glance | "in 25 min · <title>"; 24 h or more ahead "<weekday> <time> · <title>"; "No meetings"; "Alarms off" |
 

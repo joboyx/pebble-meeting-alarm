@@ -24,7 +24,7 @@ static void prv_reload(AppGlanceReloadSession *session, size_t limit, void *cont
   // Keep the last slot for the "No meetings" slice.
   for (uint8_t i = 0; i < plan->count && added + 1 < limit; i++) {
     const Alarm *alarm = &plan->alarms[i];
-    if (alarm->meeting_start <= now) {
+    if (alarm->is_end || alarm->meeting_start <= now) {
       continue;
     }
     char when[FORMAT_WHEN_SIZE];

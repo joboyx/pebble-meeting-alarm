@@ -115,7 +115,7 @@ function readCalendar(callback) {
   subscription = Pebble.subscribeToSource({
     category: 'calendar',
     item: 'event',
-    properties: ['name', 'starts_at', 'all_day', 'calendar'],
+    properties: ['name', 'starts_at', 'ends_at', 'all_day', 'calendar'],
     limit: EVENT_LIMIT,
     onData: function (envelope) {
       finish(null, calendar.eventsFromEnvelope(envelope));

@@ -1,8 +1,10 @@
 #include <pebble.h>
 
 #include "alarm_window.h"
+#include "end_window.h"
 #include "main_window.h"
 #include "plan.h"
+#include "ringer.h"
 #include "store.h"
 #include "sync.h"
 
@@ -19,7 +21,7 @@
 typedef enum {
   MODE_USER,     // opened by the user: stay open
   MODE_REFRESH,  // opened by the refresh wakeup: exit after the sync
-  MODE_ALARM,    // opened by an alarm wakeup: exit after dismiss and sync
+  MODE_ALARM,    // opened by an alarm or end reminder wakeup: exit after dismiss and sync
 } LaunchMode;
 
 static LaunchMode s_mode;
@@ -41,17 +43,30 @@ static void prv_exit_later(uint32_t delay_ms) {
   }
 }
 
-static void prv_alarm_dismissed(void) {
-  if (s_mode != MODE_ALARM) {
-    // Opened by the user (real or test alarm): go back to the main screen.
-    alarm_window_close();
-    return;
-  }
+// Ends a wakeup launch once its sync ends.
+static void prv_exit_after_sync(void) {
   s_alarm_dismissed = true;
   if (sync_is_running()) {
     prv_exit_later(DISMISS_EXIT_TIMEOUT_MS);
   } else {
     prv_exit(NULL);
+  }
+}
+
+static void prv_alarm_dismissed(void) {
+  if (s_mode == MODE_ALARM) {
+    prv_exit_after_sync();
+  } else {
+    // Opened by the user (real or test alarm): go back to the main screen.
+    alarm_window_close();
+  }
+}
+
+static void prv_end_reminder_done(void) {
+  if (s_mode == MODE_ALARM) {
+    prv_exit_after_sync();
+  } else {
+    end_window_close();
   }
 }
 
@@ -81,13 +96,19 @@ static PlanSnooze prv_snooze(void) {
   if (result != PLAN_SNOOZE_OK) {
     return result;
   }
+  SnoozedAlarm snoozed = s_ringing;
+  snoozed.alarm.alarm_time = snooze_time;
+  if (plan_end_blocks_snooze(&plan, snooze_time, now)) {
+    // The end of the meeting before it: the snooze takes its place.
+    store_set_snooze(&snoozed);
+    APP_LOG(APP_LOG_LEVEL_INFO, "Snooze at %ld replaces an end reminder", (long)snooze_time);
+    return sync_reschedule() ? PLAN_SNOOZE_OK : PLAN_SNOOZE_REFUSED;
+  }
   const WakeupId id = wakeup_schedule(snooze_time, PLAN_SNOOZE_COOKIE, true);
   if (id < 0) {
     APP_LOG(APP_LOG_LEVEL_WARNING, "Snooze at %ld refused: %ld", (long)snooze_time, (long)id);
     return PLAN_SNOOZE_REFUSED;
   }
-  SnoozedAlarm snoozed = s_ringing;
-  snoozed.alarm.alarm_time = snooze_time;
   store_set_snooze(&snoozed);
   APP_LOG(APP_LOG_LEVEL_INFO, "Snooze wakeup %ld at %ld", (long)id, (long)snooze_time);
   return PLAN_SNOOZE_OK;
@@ -134,7 +155,9 @@ static bool prv_find_alarm(int32_t cookie, SnoozedAlarm *found) {
 }
 
 /**
- * Shows the alarm for a wakeup cookie.
+ * Shows the alarm or end reminder for a wakeup cookie. An end reminder never
+ * replaces the alarm screen: beside a missed alarm it only buzzes, and while
+ * an alarm rings it does nothing.
  *
  * @return false when the cookie is no alarm of the stored plan.
  */
@@ -144,9 +167,11 @@ static bool prv_show_alarm(int32_t cookie) {
     APP_LOG(APP_LOG_LEVEL_WARNING, "Wakeup cookie %ld is no stored alarm", (long)cookie);
     return false;
   }
-  s_ringing = found;
-  if (!found.test) {
-    store_add_rung(found.alarm.meeting_start);
+  if (found.alarm.is_end && alarm_window_is_open()) {
+    if (!ringer_is_ringing()) {
+      ringer_end_buzz();
+    }
+    return true;
   }
   if (s_mode != MODE_USER) {
     // A pending exit (refresh done, or an earlier alarm dismissed) must not cut this ring.
@@ -156,6 +181,14 @@ static bool prv_show_alarm(int32_t cookie) {
       app_timer_cancel(s_exit_timer);
       s_exit_timer = NULL;
     }
+  }
+  if (found.alarm.is_end) {
+    end_window_show(&found.alarm, prv_end_reminder_done);
+    return true;
+  }
+  s_ringing = found;
+  if (!found.test) {
+    store_add_rung(found.alarm.meeting_start);
   }
   prv_ring();
   return true;
