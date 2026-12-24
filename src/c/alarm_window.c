@@ -2,6 +2,7 @@
 
 #include "draw.h"
 #include "format.h"
+#include "layout.h"
 #include "pattern.h"
 #include "ringer.h"
 #include "store.h"
@@ -20,6 +21,11 @@
 // The snooze confirmation shows this long before the app moves on.
 #define SNOOZED_HOLD_MS 1500
 #define TEXT_SIZE 64
+// Side inset of the title on the snoozed and missed screens, low on the screen.
+#define LOW_TEXT_INSET PBL_IF_ROUND_ELSE(28, MARGIN)
+// The title of a ringing alarm: a round screen has room for two lines beside the action bar.
+#define TITLE_INSET PBL_IF_ROUND_ELSE(32, MARGIN)
+#define TITLE_BOTTOM(height) PBL_IF_ROUND_ELSE((height) - 44, (height))
 
 static Window *s_window;
 static Layer *s_canvas;
@@ -101,7 +107,8 @@ static void prv_apply_look(void) {
   const UiLook look = prv_look();
   const bool ringing = prv_ringing(look);
   const GRect bounds = layer_get_bounds(window_get_root_layer(s_window));
-  const int16_t width = bounds.size.w - (ringing ? ACTION_BAR_WIDTH : 0);
+  // A round action bar leaves the top free, and beside the middle the curve would cut the clock.
+  const int16_t width = bounds.size.w - (ringing ? PBL_IF_ROUND_ELSE(0, ACTION_BAR_WIDTH) : 0);
   layer_set_frame(status_bar_layer_get_layer(s_status_bar),
                   GRect(0, 0, width, STATUS_BAR_LAYER_HEIGHT));
   status_bar_layer_set_colors(s_status_bar, prv_fill(look), THEME_TEXT);
@@ -179,7 +186,8 @@ static void prv_draw_ringing(GContext *ctx, UiLook look, int16_t w, int16_t h) {
   y += prv_text(ctx, when, when_font, GRect(MARGIN, y, w - 2 * MARGIN, 36), when_color);
 
   const int16_t title_h = prv_text(ctx, s_alarm.title, FONT_KEY_GOTHIC_28_BOLD,
-                                   GRect(MARGIN, y, w - 2 * MARGIN, s_test ? 32 : h - y),
+                                   GRect(TITLE_INSET, y, w - 2 * TITLE_INSET,
+                                         s_test ? 32 : TITLE_BOTTOM(h) - y),
                                    THEME_TEXT);
   if (s_test) {
     char limit[16];
@@ -207,8 +215,8 @@ static void prv_draw_snoozed(GContext *ctx, int16_t w) {
   prv_text(ctx, "rings again at", FONT_KEY_GOTHIC_18, GRect(0, 122, w, 22), THEME_SNOOZE);
   draw_clock_hero(ctx, s_snooze_time, cx, 138, fonts_get_system_font(FONT_KEY_LECO_38_BOLD_NUMBERS),
                   THEME_TEXT);
-  prv_text(ctx, s_alarm.title, FONT_KEY_GOTHIC_18_BOLD, GRect(MARGIN, 186, w - 2 * MARGIN, 22),
-           THEME_TEXT);
+  prv_text(ctx, s_alarm.title, FONT_KEY_GOTHIC_18_BOLD,
+           GRect(LOW_TEXT_INSET, 186, w - 2 * LOW_TEXT_INSET, 22), THEME_TEXT);
 }
 
 // Missed: a slashed bell, "Missed", the title, when it started, and the close hint.
@@ -220,17 +228,17 @@ static void prv_draw_missed(GContext *ctx, int16_t w, int16_t h) {
   draw_slash(ctx, GPoint(cx, BADGE_Y), 32, THEME_TEXT, THEME_SURFACE);
   prv_text(ctx, "Missed", FONT_KEY_GOTHIC_24_BOLD, GRect(0, 96, w, 30), THEME_WARN);
   int16_t y = 122;
-  y += prv_text(ctx, s_alarm.title, FONT_KEY_GOTHIC_28_BOLD, GRect(MARGIN, y, w - 2 * MARGIN, 60),
-                THEME_TEXT);
+  y += prv_text(ctx, s_alarm.title, FONT_KEY_GOTHIC_28_BOLD,
+                GRect(LOW_TEXT_INSET, y, w - 2 * LOW_TEXT_INSET, 60), THEME_TEXT);
   char clock[FORMAT_WHEN_SIZE];
   format_clock(s_alarm.meeting_start, clock, sizeof(clock));
   char started[UI_TEXT_SIZE];
   snprintf(started, sizeof(started), "started %s", clock);
   prv_text(ctx, started, FONT_KEY_GOTHIC_18, GRect(0, y, w, 22), THEME_TEXT_DIM);
   graphics_context_set_fill_color(ctx, THEME_LINE);
-  graphics_fill_rect(ctx, GRect(0, h - 22, w, 1), 0, GCornerNone);
-  prv_text(ctx, "Any button: close", FONT_KEY_GOTHIC_14_BOLD, GRect(0, h - 20, w, 18),
-           THEME_TEXT_DIM);
+  graphics_fill_rect(ctx, GRect(0, h - LAYOUT_HINT_FROM_BOTTOM - 2, w, 1), 0, GCornerNone);
+  prv_text(ctx, "Any button: close", FONT_KEY_GOTHIC_14_BOLD,
+           GRect(0, h - LAYOUT_HINT_FROM_BOTTOM, w, 18), THEME_TEXT_DIM);
 }
 
 static void prv_draw_done(GContext *ctx, int16_t w) {

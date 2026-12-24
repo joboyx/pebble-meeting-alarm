@@ -2,6 +2,7 @@
 
 #include "draw.h"
 #include "format.h"
+#include "layout.h"
 #include "plan.h"
 #include "store.h"
 #include "sync.h"
@@ -9,9 +10,18 @@
 #include "ui_logic.h"
 #include "vibration_window.h"
 
-#define FOOTER_HEIGHT 18
+#define FOOTER_HEIGHT LAYOUT_FOOTER_HEIGHT(18)
+// Height of the footer's line of text, from the top of the bar.
+#define FOOTER_LINE_HEIGHT 18
+#if defined(PBL_ROUND)
+// The widest text beside the mark that the curve at the bottom of the screen does not cut.
+#define FOOTER_TEXT_MAX_WIDTH 142
+#define FOOTER_MARK_WIDTH 20
+#endif
 #define HEADER_HEIGHT 18
 #define ROW_HEIGHT 62
+// A row above or below the selected one on a round screen: start time and title.
+#define SIDE_ROW_HEIGHT 42
 // Left edge of the row text, right of the bell.
 #define ROW_TEXT_X 26
 #define MARGIN 8
@@ -145,7 +155,16 @@ static void prv_footer_update(Layer *layer, GContext *ctx) {
   graphics_context_set_fill_color(ctx, THEME_SURFACE);
   graphics_fill_rect(ctx, bounds, 0, GCornerNone);
   const GFont font = fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD);
-  int16_t text_x = MARGIN;
+#if defined(PBL_ROUND)
+  // Centres the mark and the text together; a longer text ends in an ellipsis before the edge.
+  const GSize text = graphics_text_layout_get_content_size(
+      s_footer_text, font, GRect(0, 0, FOOTER_TEXT_MAX_WIDTH, FOOTER_LINE_HEIGHT),
+      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
+  const int16_t left = (bounds.size.w - text.w - FOOTER_MARK_WIDTH) / 2;
+#else
+  const int16_t left = 0;
+#endif
+  int16_t text_x = PBL_IF_ROUND_ELSE(left, MARGIN);
   GTextAlignment align = GTextAlignmentLeft;
   if (sync_is_running()) {
     graphics_context_set_fill_color(ctx, THEME_LINE);
@@ -156,20 +175,20 @@ static void prv_footer_update(Layer *layer, GContext *ctx) {
     text_x = 0;
     align = GTextAlignmentCenter;
   } else if (s_footer_synced) {
-    draw_check(ctx, GPoint(11, bounds.origin.y + bounds.size.h / 2), 9, THEME_OK, 2);
-    text_x = 20;
+    draw_check(ctx, GPoint(left + 11, bounds.origin.y + FOOTER_LINE_HEIGHT / 2), 9, THEME_OK, 2);
+    text_x = left + 20;
   } else if (s_footer_error) {
     graphics_context_set_text_color(ctx, THEME_WARN);
-    graphics_draw_text(ctx, "!", font, GRect(0, bounds.origin.y - 1, 18, bounds.size.h),
+    graphics_draw_text(ctx, "!", font, GRect(left, bounds.origin.y - 1, 18, FOOTER_LINE_HEIGHT),
                        GTextOverflowModeFill, GTextAlignmentCenter, NULL);
-    text_x = 18;
+    text_x = left + 18;
   }
   const bool plain = !s_footer_synced && !s_footer_error && !sync_is_running();
   graphics_context_set_text_color(ctx, plain ? THEME_TEXT_DIM : THEME_TEXT);
-  const int16_t right = align == GTextAlignmentCenter ? 0 : MARGIN / 2;
+  const int16_t right = align == GTextAlignmentCenter ? 0 : PBL_IF_ROUND_ELSE(left, MARGIN / 2);
   graphics_draw_text(ctx, s_footer_text, font,
                      GRect(text_x, bounds.origin.y - 1, bounds.size.w - text_x - right,
-                           bounds.size.h),
+                           FOOTER_LINE_HEIGHT),
                      GTextOverflowModeTrailingEllipsis, align, NULL);
 }
 
@@ -194,11 +213,12 @@ static void prv_message_update(Layer *layer, GContext *ctx) {
     line = "Alarms are off";
     help = "Turn them on in the Pebble app settings";
     graphics_context_set_fill_color(ctx, THEME_LINE);
-    graphics_fill_rect(ctx, GRect(0, bounds.size.h - 22, w, 1), 0, GCornerNone);
+    graphics_fill_rect(ctx, GRect(0, bounds.size.h - LAYOUT_HINT_FROM_BOTTOM - 2, w, 1), 0,
+                       GCornerNone);
     graphics_context_set_text_color(ctx, THEME_TEXT_DIM);
     graphics_draw_text(ctx, "Hold Down: vibrations", fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD),
-                       GRect(0, bounds.size.h - 20, w, 18), GTextOverflowModeTrailingEllipsis,
-                       GTextAlignmentCenter, NULL);
+                       GRect(0, bounds.size.h - LAYOUT_HINT_FROM_BOTTOM, w, 18),
+                       GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
   } else {
     graphics_context_set_fill_color(ctx, THEME_ACCENT);
     graphics_fill_circle(ctx, icon, 30);
@@ -233,6 +253,11 @@ static int16_t prv_header_height(MenuLayer *menu_layer, uint16_t section, void *
 }
 
 static int16_t prv_cell_height(MenuLayer *menu_layer, MenuIndex *index, void *context) {
+#if defined(PBL_ROUND)
+  if (!menu_layer_is_index_selected(menu_layer, index)) {
+    return SIDE_ROW_HEIGHT;
+  }
+#endif
   return ROW_HEIGHT;
 }
 
@@ -246,11 +271,34 @@ static void prv_draw_header(GContext *ctx, const Layer *cell, uint16_t section, 
   graphics_context_set_text_color(ctx, THEME_ACCENT);
   graphics_draw_text(ctx, s_section_labels[section], fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD),
                      GRect(MARGIN, -1, bounds.size.w - 2 * MARGIN, 16),
-                     GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+                     GTextOverflowModeTrailingEllipsis,
+                     PBL_IF_ROUND_ELSE(GTextAlignmentCenter, GTextAlignmentLeft), NULL);
   graphics_context_set_fill_color(ctx, THEME_LINE);
   graphics_fill_rect(ctx, GRect(MARGIN, bounds.size.h - 1, bounds.size.w - 2 * MARGIN, 1), 0,
                      GCornerNone);
 }
+
+#if defined(PBL_ROUND)
+/*
+ * A meeting above or below the selected one: the start time and the title,
+ * centred, so the edge of the screen cuts neither.
+ */
+static void prv_draw_side_row(GContext *ctx, GRect bounds, const Alarm *alarm) {
+  const int16_t w = bounds.size.w - 2 * LAYOUT_SIDE_ROW_INSET;
+  char start[FORMAT_WHEN_SIZE];
+  format_clock(alarm->meeting_start, start, sizeof(start));
+  graphics_context_set_text_color(ctx, THEME_TEXT);
+  graphics_draw_text(ctx, start, fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD),
+                     GRect(LAYOUT_SIDE_ROW_INSET, -2, w, 22), GTextOverflowModeFill,
+                     GTextAlignmentCenter, NULL);
+  graphics_context_set_text_color(ctx, THEME_TEXT_DIM);
+  graphics_draw_text(ctx, alarm->title, fonts_get_system_font(FONT_KEY_GOTHIC_18),
+                     GRect(LAYOUT_SIDE_ROW_INSET, 16, w, 22), GTextOverflowModeTrailingEllipsis,
+                     GTextAlignmentCenter, NULL);
+  graphics_context_set_fill_color(ctx, THEME_LINE);
+  graphics_fill_rect(ctx, GRect(LAYOUT_SIDE_ROW_INSET, bounds.size.h - 1, w, 1), 0, GCornerNone);
+}
+#endif
 
 /*
  * One meeting: the bell, the start time in LECO numerals with a countdown
@@ -262,13 +310,20 @@ static void prv_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, voi
   }
   const Alarm *alarm = &s_plan.alarms[s_upcoming[s_section_starts[index->section] + index->row]];
   const GRect bounds = layer_get_bounds(cell);
-  const int16_t w = bounds.size.w;
   const bool selected = menu_cell_layer_is_highlighted(cell);
+#if defined(PBL_ROUND)
+  if (bounds.size.h < ROW_HEIGHT) {
+    prv_draw_side_row(ctx, bounds, alarm);
+    return;
+  }
+#endif
+  const int16_t w = bounds.size.w - LAYOUT_ROW_INSET;
+  const int16_t text_x = LAYOUT_ROW_INSET + ROW_TEXT_X;
   const GColor ink = selected ? THEME_ON_ACCENT : THEME_TEXT;
   const GColor dim = selected ? THEME_ON_ACCENT : THEME_TEXT_DIM;
   const time_t now = time(NULL);
 
-  draw_bell(ctx, GPoint(13, 18), 13, selected ? THEME_ON_ACCENT : THEME_ACCENT);
+  draw_bell(ctx, GPoint(LAYOUT_ROW_INSET + 13, 18), 13, selected ? THEME_ON_ACCENT : THEME_ACCENT);
 
   char digits[FORMAT_WHEN_SIZE];
   char suffix[3];
@@ -278,10 +333,10 @@ static void prv_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, voi
   const GSize num = graphics_text_layout_get_content_size(
       digits, leco, GRect(0, 0, w, 40), GTextOverflowModeFill, GTextAlignmentLeft);
   graphics_context_set_text_color(ctx, ink);
-  graphics_draw_text(ctx, digits, leco, GRect(ROW_TEXT_X, 0, num.w + 4, 32),
+  graphics_draw_text(ctx, digits, leco, GRect(text_x, 0, num.w + 4, 32),
                      GTextOverflowModeFill, GTextAlignmentLeft, NULL);
   if (suffix[0]) {
-    graphics_draw_text(ctx, suffix, small_bold, GRect(ROW_TEXT_X + num.w + 3, 11, 30, 18),
+    graphics_draw_text(ctx, suffix, small_bold, GRect(text_x + num.w + 3, 11, 30, 18),
                        GTextOverflowModeFill, GTextAlignmentLeft, NULL);
   }
 
@@ -301,7 +356,7 @@ static void prv_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, voi
 
   graphics_context_set_text_color(ctx, ink);
   graphics_draw_text(ctx, alarm->title, fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD),
-                     GRect(ROW_TEXT_X, 25, w - ROW_TEXT_X - 6, 22),
+                     GRect(text_x, 25, w - text_x - 6, 22),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
 
   char alarm_digits[FORMAT_WHEN_SIZE];
@@ -311,12 +366,12 @@ static void prv_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, voi
   ui_alarm_line(alarm_digits, alarm->meeting_start - alarm->alarm_time, line, sizeof(line));
   graphics_context_set_text_color(ctx, dim);
   graphics_draw_text(ctx, line, fonts_get_system_font(FONT_KEY_GOTHIC_14),
-                     GRect(ROW_TEXT_X, 43, w - ROW_TEXT_X - 6, 18),
+                     GRect(text_x, 43, w - text_x - 6, 18),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
 
   if (!selected) {
     graphics_context_set_fill_color(ctx, THEME_LINE);
-    graphics_fill_rect(ctx, GRect(ROW_TEXT_X, bounds.size.h - 1, w - ROW_TEXT_X, 1), 0,
+    graphics_fill_rect(ctx, GRect(text_x, bounds.size.h - 1, w - text_x, 1), 0,
                        GCornerNone);
   }
 }
@@ -353,9 +408,7 @@ static void prv_window_load(Window *window) {
   layer_set_update_proc(s_message_layer, prv_message_update);
   layer_add_child(root, s_message_layer);
 
-  s_menu_layer = menu_layer_create(
-      GRect(0, STATUS_BAR_LAYER_HEIGHT, bounds.size.w,
-            bounds.size.h - STATUS_BAR_LAYER_HEIGHT - FOOTER_HEIGHT));
+  s_menu_layer = menu_layer_create(layout_list_frame(bounds, FOOTER_HEIGHT));
   menu_layer_set_callbacks(s_menu_layer, NULL, (MenuLayerCallbacks){
     .get_num_sections = prv_num_sections,
     .get_num_rows = prv_num_rows,

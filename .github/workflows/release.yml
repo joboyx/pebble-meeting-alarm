@@ -104,6 +104,7 @@ jobs:
           fi
           entries=$(unzip -Z1 "$pbw")
           grep -qx 'emery/pebble-app.bin' <<<"$entries"
+          grep -qx 'gabbro/pebble-app.bin' <<<"$entries"
           grep -qx 'pebble-js-app.js' <<<"$entries"
 
       - name: Write the release notes

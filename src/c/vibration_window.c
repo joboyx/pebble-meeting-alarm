@@ -1,6 +1,7 @@
 #include "vibration_window.h"
 
 #include "draw.h"
+#include "layout.h"
 #include "pattern.h"
 #include "ringer.h"
 #include "store.h"
@@ -10,7 +11,7 @@
 
 #define HEADER_HEIGHT 38
 #define ROW_HEIGHT 44
-#define FOOTER_HEIGHT 30
+#define FOOTER_HEIGHT LAYOUT_FOOTER_HEIGHT(30)
 #define MARGIN 8
 // The rhythm bar of a row: top and height.
 #define BAR_Y 26
@@ -31,13 +32,15 @@ static UiSpan s_spans[UI_MAX_SPANS];
 /*
  * Shows the status line under the list. It stays hidden until the first
  * pick, so the list has the whole screen until then. The smaller font is used
- * when the text is wider than the screen.
+ * when the text is wider than the screen, and always on a round screen.
  */
 static void prv_show_status(void) {
   const GRect bounds = layer_get_bounds(window_get_root_layer(s_window));
-  layer_set_frame(menu_layer_get_layer(s_menu_layer),
-                  GRect(0, STATUS_BAR_LAYER_HEIGHT, bounds.size.w,
-                        bounds.size.h - STATUS_BAR_LAYER_HEIGHT - FOOTER_HEIGHT));
+  layer_set_frame(menu_layer_get_layer(s_menu_layer), layout_list_frame(bounds, FOOTER_HEIGHT));
+#if defined(PBL_ROUND)
+  // The bottom of a round screen has room for the smaller font only.
+  const GFont font = fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD);
+#else
   GFont font = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
   const GSize size = graphics_text_layout_get_content_size(
       s_status_text, font, GRect(0, 0, 1000, FOOTER_HEIGHT), GTextOverflowModeWordWrap,
@@ -45,6 +48,7 @@ static void prv_show_status(void) {
   if (size.w > bounds.size.w - 4) {
     font = fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD);
   }
+#endif
   text_layer_set_font(s_status_layer, font);
   text_layer_set_text(s_status_layer, s_status_text);
   layer_set_hidden(text_layer_get_layer(s_status_layer), false);
@@ -80,14 +84,15 @@ static int16_t prv_cell_height(MenuLayer *menu_layer, MenuIndex *index, void *co
 
 static void prv_draw_header(GContext *ctx, const Layer *cell, uint16_t section, void *context) {
   const int16_t width = layer_get_bounds(cell).size.w - 2 * MARGIN;
+  const GTextAlignment align = PBL_IF_ROUND_ELSE(GTextAlignmentCenter, GTextAlignmentLeft);
   graphics_context_set_text_color(ctx, THEME_TEXT);
   graphics_draw_text(ctx, "Vibrations", fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD),
                      GRect(MARGIN, 0, width, 22), GTextOverflowModeTrailingEllipsis,
-                     GTextAlignmentLeft, NULL);
+                     align, NULL);
   graphics_context_set_text_color(ctx, THEME_TEXT_DIM);
   graphics_draw_text(ctx, "Select: feel · Hold Select: use",
                      fonts_get_system_font(FONT_KEY_GOTHIC_14), GRect(MARGIN, 19, width, 18),
-                     GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+                     GTextOverflowModeTrailingEllipsis, align, NULL);
 }
 
 /*
@@ -103,15 +108,20 @@ static void prv_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, voi
   const GColor ink = selected ? THEME_ON_ACCENT : THEME_TEXT;
   const GColor dim = selected ? THEME_ON_ACCENT : THEME_TEXT_DIM;
 
-  int16_t name_x = MARGIN;
+#if defined(PBL_ROUND)
+  const int16_t margin = selected ? MARGIN + LAYOUT_ROW_INSET : LAYOUT_SIDE_ROW_INSET;
+#else
+  const int16_t margin = MARGIN;
+#endif
+  int16_t name_x = margin;
   if (id == s_in_use) {
-    draw_check(ctx, GPoint(14, 12), 10, ink, 3);
-    name_x = 24;
+    draw_check(ctx, GPoint(margin + 6, 12), 10, ink, 3);
+    name_x = margin + 16;
   }
   graphics_context_set_text_color(ctx, ink);
   graphics_draw_text(ctx, pattern->name, fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD),
-                     GRect(name_x, -1, w - name_x - 60, 22), GTextOverflowModeTrailingEllipsis,
-                     GTextAlignmentLeft, NULL);
+                     GRect(name_x, -1, w - name_x - 60 - (margin - MARGIN), 22),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
 
   char length[UI_TEXT_SIZE];
   if (id == s_pending) {
@@ -121,23 +131,23 @@ static void prv_draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, voi
   }
   graphics_context_set_text_color(ctx, dim);
   graphics_draw_text(ctx, length, fonts_get_system_font(FONT_KEY_GOTHIC_14),
-                     GRect(w - MARGIN - 60, 3, 60, 18), GTextOverflowModeTrailingEllipsis,
+                     GRect(w - margin - 60, 3, 60, 18), GTextOverflowModeTrailingEllipsis,
                      GTextAlignmentRight, NULL);
 
-  const int16_t bar_w = w - 2 * MARGIN;
+  const int16_t bar_w = w - 2 * margin;
   graphics_context_set_fill_color(ctx, selected ? THEME_ON_ACCENT : THEME_LINE);
-  graphics_fill_rect(ctx, GRect(MARGIN, BAR_Y + BAR_HEIGHT / 2, bar_w, 1), 0, GCornerNone);
+  graphics_fill_rect(ctx, GRect(margin, BAR_Y + BAR_HEIGHT / 2, bar_w, 1), 0, GCornerNone);
   const uint8_t count = ui_rhythm_spans(pattern->segments, pattern->count, bar_w, s_spans,
                                         UI_MAX_SPANS);
   graphics_context_set_fill_color(ctx, selected ? THEME_ON_ACCENT : THEME_ACCENT);
   for (uint8_t i = 0; i < count; i++) {
-    graphics_fill_rect(ctx, GRect(MARGIN + s_spans[i].x, BAR_Y, s_spans[i].w, BAR_HEIGHT), 0,
+    graphics_fill_rect(ctx, GRect(margin + s_spans[i].x, BAR_Y, s_spans[i].w, BAR_HEIGHT), 0,
                        GCornerNone);
   }
 
   if (!selected) {
     graphics_context_set_fill_color(ctx, THEME_LINE);
-    graphics_fill_rect(ctx, GRect(MARGIN, bounds.size.h - 1, w - 2 * MARGIN, 1), 0, GCornerNone);
+    graphics_fill_rect(ctx, GRect(margin, bounds.size.h - 1, bar_w, 1), 0, GCornerNone);
   }
 }
 
@@ -160,8 +170,7 @@ static void prv_window_load(Window *window) {
   s_in_use = settings.pattern;
   s_pending = -1;
 
-  s_menu_layer = menu_layer_create(GRect(0, STATUS_BAR_LAYER_HEIGHT, bounds.size.w,
-                                         bounds.size.h - STATUS_BAR_LAYER_HEIGHT));
+  s_menu_layer = menu_layer_create(layout_list_frame(bounds, 0));
   menu_layer_set_callbacks(s_menu_layer, NULL, (MenuLayerCallbacks){
     .get_num_rows = prv_num_rows,
     .get_header_height = prv_header_height,
@@ -185,6 +194,10 @@ static void prv_window_load(Window *window) {
   text_layer_set_text_alignment(s_status_layer, GTextAlignmentCenter);
   layer_set_hidden(text_layer_get_layer(s_status_layer), true);
   layer_add_child(root, text_layer_get_layer(s_status_layer));
+#if defined(PBL_ROUND)
+  // A long line wraps inside the curve of the screen.
+  text_layer_enable_screen_text_flow_and_paging(s_status_layer, 4);
+#endif
 
   s_status_bar = status_bar_layer_create();
   status_bar_layer_set_colors(s_status_bar, THEME_BG, THEME_TEXT);
