@@ -8,7 +8,8 @@
  * ES5 syntax on purpose, to match what the PebbleKit JS runtime accepts.
  */
 
-// Wakeup API: no wakeup within 30 s of the current time.
+// The Wakeup API refuses a time that passed. No wakeup is planned within 30 s
+// of now, so its time cannot pass while the plan travels to the watch.
 var WAKEUP_MIN_DELAY_S = 30;
 // Wakeup API: each wakeup blocks a one-minute window on either side.
 var WAKEUP_WINDOW_S = 60;
@@ -156,7 +157,7 @@ function syncsPerDay(settings) {
 
 /**
  * Picks the next sync time on the local clock: the first sync slot more than
- * 30 s after now (a wakeup cannot be closer).
+ * 30 s after now (WAKEUP_MIN_DELAY_S).
  *
  * @param {number} now - Current time in unix seconds.
  * @param {Object} [settings] - Saved settings; missing keys use the defaults.
@@ -214,13 +215,18 @@ function calendarList(events, mutedCalendars) {
  * Rules:
  * - Events of a muted calendar are dropped; all-day events too when
  *   skipAllDay is on.
- * - Events that start at or before now + 30 s + leadS are dropped: their
- *   wakeup (start - leadS) would fall within 30 s of now.
+ * - Events that start at or before now + 30 s are dropped: no wakeup is
+ *   planned that close.
+ * - An event rings leadS before its start. When that time is at or before
+ *   now + 30 s (a meeting added or moved late), it rings at its start
+ *   instead. The phone does not know what rang: the watch leaves this late
+ *   alarm out when the meeting already rang.
  * - Events that start in the same minute become one alarm titled
  *   "<first title> +N".
- * - Alarms are sorted by time; an alarm less than 60 s after the previous
- *   kept alarm is dropped (the earlier one stays).
- * - At most 6 alarms are kept; the watch keeps 1 wakeup for a snooze and 1
+ * - Alarms are at least 60 s apart: an alarm less than 60 s from a kept one
+ *   is dropped. Alarms on time are kept first, in time order, then the late
+ *   ones, so a late alarm never takes the place of one on time.
+ * - The first 6 alarms are kept; the watch keeps 1 wakeup for a snooze and 1
  *   for the refresh.
  * - refreshTime is the next sync slot (nextSyncTime), or the last alarm +
  *   60 s when 6 alarms were kept and that is sooner. It then moves forward
@@ -233,15 +239,18 @@ function calendarList(events, mutedCalendars) {
  * @param {Object} [settings] - Saved settings; missing keys use the defaults.
  * @param {number} [utcOffsetS] - Local time minus UTC, in seconds. Default 0.
  * @returns {{rows: Array<{title: string, start: number, allDay: boolean, calendar: string,
- *   reason: (string|null), alarmTime: (number|null), alarmTitle: (string|null)}>,
+ *   reason: (string|null), alarmTime: (number|null), alarmTitle: (string|null),
+ *   late: boolean}>,
  *   alarms: Array<{alarmTime: number, meetingStart: number, title: string}>,
  *   refreshTime: number}} One row per event in start order (reason is a
- *   SKIP_REASON value, null when it rings), and the plan.
+ *   SKIP_REASON value, null when it rings; late when it rings at the start
+ *   because its lead time passed), and the plan.
  */
 function dryRun(events, now, settings, utcOffsetS) {
   var s = settingsWithDefaults(settings);
   var current = Math.floor(now);
-  var latestTooSoon = current + WAKEUP_MIN_DELAY_S + s.leadS;
+  // No wakeup at or before this time.
+  var latestTooSoon = current + WAKEUP_MIN_DELAY_S;
 
   var rows = events
     .map(function (event, order) {
@@ -257,11 +266,12 @@ function dryRun(events, now, settings, utcOffsetS) {
       return a.start - b.start || a.order - b.order;
     });
 
-  var alarms = [];
+  var groups = [];
   var group = null;
   rows.forEach(function (row) {
     row.reason = null;
     row.alarmTime = null;
+    row.late = false;
     if (s.mutedCalendars.indexOf(row.calendar) !== -1) {
       row.reason = SKIP_REASON.MUTED;
     } else if (row.allDay && s.skipAllDay) {
@@ -272,24 +282,35 @@ function dryRun(events, now, settings, utcOffsetS) {
       group.extra += 1;
       row.reason = SKIP_REASON.SAME_MINUTE;
     } else {
-      group = { start: row.start, title: row.title, extra: 0, row: row };
-      var alarmTime = row.start - s.leadS;
-      var previous = alarms[alarms.length - 1];
-      if (alarms.length === MAX_ALARMS) {
-        row.reason = SKIP_REASON.FULL;
-      } else if (previous && alarmTime - previous.alarmTime < WAKEUP_WINDOW_S) {
-        row.reason = SKIP_REASON.TOO_CLOSE;
-      } else {
-        row.alarmTime = alarmTime;
-        alarms.push({ alarmTime: alarmTime, meetingStart: row.start, group: group });
-      }
+      var onTime = row.start - s.leadS;
+      var late = onTime <= latestTooSoon;
+      group = {
+        start: row.start, title: row.title, extra: 0, row: row,
+        late: late, alarmTime: late ? row.start : onTime
+      };
+      groups.push(group);
     }
   });
 
-  alarms = alarms.map(function (alarm) {
-    var title = groupTitle(alarm.group);
-    alarm.group.row.alarmTitle = title;
-    return { alarmTime: alarm.alarmTime, meetingStart: alarm.meetingStart, title: title };
+  var kept = [];
+  function keepIfClear(candidate) {
+    var clear = kept.every(function (other) {
+      return Math.abs(other.alarmTime - candidate.alarmTime) >= WAKEUP_WINDOW_S;
+    });
+    if (clear) kept.push(candidate);
+    else candidate.row.reason = SKIP_REASON.TOO_CLOSE;
+  }
+  groups.filter(function (g) { return !g.late; }).forEach(keepIfClear);
+  groups.filter(function (g) { return g.late; }).forEach(keepIfClear);
+  kept.sort(function (a, b) { return a.alarmTime - b.alarmTime; });
+  kept.slice(MAX_ALARMS).forEach(function (g) { g.row.reason = SKIP_REASON.FULL; });
+
+  var alarms = kept.slice(0, MAX_ALARMS).map(function (g) {
+    var title = groupTitle(g);
+    g.row.alarmTime = g.alarmTime;
+    g.row.alarmTitle = title;
+    g.row.late = g.late;
+    return { alarmTime: g.alarmTime, meetingStart: g.start, title: title };
   });
 
   var refreshTime = nextSyncTime(current, s, utcOffsetS);
@@ -314,7 +335,8 @@ function dryRun(events, now, settings, utcOffsetS) {
         calendar: row.calendar,
         reason: row.reason,
         alarmTime: row.alarmTime,
-        alarmTitle: row.alarmTitle || null
+        alarmTitle: row.alarmTitle || null,
+        late: row.late
       };
     }),
     alarms: alarms,

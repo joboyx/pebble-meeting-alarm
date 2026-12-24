@@ -71,10 +71,8 @@ static PlanSnooze prv_snooze(void) {
   const time_t now = time(NULL);
   Plan plan;
   store_load_plan(&plan);
-  SnoozedAlarm pending;
-  const time_t pending_time = store_get_snooze(&pending) ? pending.alarm.alarm_time : 0;
   const time_t snooze_time = plan_snooze_time(&s_ringing.alarm, now);
-  const PlanSnooze result = plan_snooze_check(&plan, snooze_time, pending_time, now);
+  const PlanSnooze result = plan_snooze_check(&plan, snooze_time, store_snooze_time(), now);
   if (result == PLAN_SNOOZE_REFUSED) {
     APP_LOG(APP_LOG_LEVEL_WARNING,
             "Snooze at %ld refused: a snooze is pending, or another wakeup is within 60 s",
@@ -147,6 +145,9 @@ static bool prv_show_alarm(int32_t cookie) {
     return false;
   }
   s_ringing = found;
+  if (!found.test) {
+    store_add_rung(found.alarm.meeting_start);
+  }
   if (s_mode != MODE_USER) {
     // A pending exit (refresh done, or an earlier alarm dismissed) must not cut this ring.
     s_mode = MODE_ALARM;
@@ -193,9 +194,7 @@ static void prv_push_sync_window(void) {
 static void prv_refresh(void) {
   Plan plan;
   store_load_plan(&plan);
-  SnoozedAlarm snoozed;
-  const time_t snooze_time = store_get_snooze(&snoozed) ? snoozed.alarm.alarm_time : 0;
-  const time_t refresh_time = plan_fallback_refresh_time(&plan, time(NULL), snooze_time);
+  const time_t refresh_time = plan_fallback_refresh_time(&plan, time(NULL), store_snooze_time());
   const WakeupId id = wakeup_schedule(refresh_time, PLAN_REFRESH_COOKIE, false);
   if (id < 0) {
     APP_LOG(APP_LOG_LEVEL_WARNING, "Fallback refresh at %ld refused: %ld", (long)refresh_time,
@@ -216,6 +215,8 @@ static void prv_wakeup(WakeupId id, int32_t cookie) {
     prv_refresh();
   } else {
     prv_show_alarm(cookie);
+    // A sync just before the ring kept the old plan (plan_must_hold): sync now.
+    sync_start();
   }
 }
 

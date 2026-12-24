@@ -8,6 +8,7 @@ enum {
   KEY_LAST_ERROR = 4,
   KEY_SETTINGS = 5,
   KEY_SNOOZE = 6,
+  KEY_RUNG = 7,
   KEY_ALARM_BASE = 10,
 };
 
@@ -88,6 +89,23 @@ bool store_get_snooze(SnoozedAlarm *snoozed) {
   return true;
 }
 
+time_t store_snooze_time(void) {
+  SnoozedAlarm snoozed;
+  return store_get_snooze(&snoozed) ? snoozed.alarm.alarm_time : 0;
+}
+
 void store_clear_snooze(void) {
   persist_delete(KEY_SNOOZE);
+}
+
+void store_load_rung(RungLog *log) {
+  memset(log, 0, sizeof(*log));
+  persist_read_data(KEY_RUNG, log, sizeof(*log));
+}
+
+void store_add_rung(int32_t meeting_start) {
+  RungLog log;
+  store_load_rung(&log);
+  plan_rung_add(&log, meeting_start);
+  persist_write_data(KEY_RUNG, &log, sizeof(log));
 }

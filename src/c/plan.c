@@ -4,6 +4,38 @@ static time_t prv_gap(time_t a, time_t b) {
   return a > b ? a - b : b - a;
 }
 
+static bool prv_due_soon(time_t wakeup_time, time_t now) {
+  return wakeup_time >= now && wakeup_time <= now + PLAN_HOLD_S;
+}
+
+bool plan_must_hold(const Plan *plan, time_t snooze_time, time_t now) {
+  for (uint8_t i = 0; i < plan->count; i++) {
+    if (prv_due_soon(plan->alarms[i].alarm_time, now)) {
+      return true;
+    }
+  }
+  return prv_due_soon(snooze_time, now);
+}
+
+void plan_rung_add(RungLog *log, int32_t meeting_start) {
+  for (size_t i = PLAN_MAX_ALARMS - 1; i > 0; i--) {
+    log->starts[i] = log->starts[i - 1];
+  }
+  log->starts[0] = meeting_start;
+}
+
+bool plan_is_repeat(const RungLog *log, const Alarm *alarm) {
+  if (alarm->alarm_time < alarm->meeting_start) {
+    return false;
+  }
+  for (size_t i = 0; i < PLAN_MAX_ALARMS; i++) {
+    if (log->starts[i] == alarm->meeting_start) {
+      return true;
+    }
+  }
+  return false;
+}
+
 bool plan_is_complete(uint32_t received_mask, int32_t count) {
   if (count < 0 || count > PLAN_MAX_ALARMS) {
     return false;

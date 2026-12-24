@@ -47,27 +47,68 @@ test('drops the events of a muted calendar', () => {
   assert.deepEqual(plan.alarms.map((a) => a.title), ['Standup']);
 });
 
-test('drops events that start 90 s or less from now', () => {
+test('drops events that start 30 s or less from now', () => {
   const plan = buildPlan([
-    meeting('Too soon', 1767225690),
-    meeting('Just in time', 1767225691)
+    meeting('Too soon', 1767225630),
+    meeting('Standup', 1767236400)
   ], NOW);
 
+  assert.deepEqual(plan.alarms.map((a) => a.title), ['Standup']);
+});
+
+test('rings the lead time before the start', () => {
+  const plan = buildPlan([meeting('Retro', 1767236400)], NOW, { leadS: 300 });
+
   assert.deepEqual(plan.alarms, [
-    { alarmTime: 1767225631, meetingStart: 1767225691, title: 'Just in time' }
+    { alarmTime: 1767236100, meetingStart: 1767236400, title: 'Retro' }
   ]);
 });
 
-test('rings the lead time before the start, and drops what starts within lead + 30 s', () => {
-  const plan = buildPlan([
-    meeting('Too soon', 1767225930),
-    meeting('Design review', 1767225931),
-    meeting('Retro', 1767236400)
-  ], NOW, { leadS: 300 });
+test('rings at the start when the lead time is 30 s away or already passed', () => {
+  // Lead 10 min. Design review starts in 9 min: its lead time passed 1 min ago.
+  const passed = dryRun([meeting('Design review', 1767226140)], NOW, { leadS: 600 });
+  assert.deepEqual(passed.alarms, [
+    { alarmTime: 1767226140, meetingStart: 1767226140, title: 'Design review' }
+  ]);
+  assert.equal(passed.rows[0].late, true);
 
-  assert.deepEqual(plan.alarms, [
-    { alarmTime: 1767225631, meetingStart: 1767225931, title: 'Design review' },
-    { alarmTime: 1767236100, meetingStart: 1767236400, title: 'Retro' }
+  // Lead 1 min, starts in 90 s: the lead time is 30 s away, too close for a wakeup.
+  const tooClose = dryRun([meeting('Standup', 1767225690)], NOW);
+  assert.deepEqual(tooClose.alarms.map((a) => a.alarmTime), [1767225690]);
+
+  // One second later start: on time.
+  const onTime = dryRun([meeting('Standup', 1767225691)], NOW);
+  assert.deepEqual(onTime.alarms.map((a) => a.alarmTime), [1767225631]);
+  assert.equal(onTime.rows[0].late, false);
+});
+
+test('a late alarm never takes the place of an alarm on time', () => {
+  // Lead 10 min. Standup starts in 5 min (late, rings at its start), the time
+  // at which Retro, 10 min later, rings on time.
+  const result = dryRun([
+    meeting('Standup', 1767225900),
+    meeting('Retro', 1767226500)
+  ], NOW, { leadS: 600 });
+
+  assert.deepEqual(result.alarms, [
+    { alarmTime: 1767225900, meetingStart: 1767226500, title: 'Retro' }
+  ]);
+  assert.deepEqual(result.rows.map((r) => r.reason), ['tooClose', null]);
+});
+
+test('sends late and on-time alarms in alarm-time order', () => {
+  // Lead 10 min. Standup and Sync are late (starts +2 min, +8 min); Retro
+  // starts at +15 min and rings on time at +5 min, between them.
+  const plan = buildPlan([
+    meeting('Standup', 1767225720),
+    meeting('Sync', 1767226080),
+    meeting('Retro', 1767226500)
+  ], NOW, { leadS: 600 });
+
+  assert.deepEqual(plan.alarms.map((a) => [a.title, a.alarmTime]), [
+    ['Standup', 1767225720],
+    ['Retro', 1767225900],
+    ['Sync', 1767226080]
   ]);
 });
 
@@ -146,7 +187,7 @@ test('tells why each event gets no alarm', () => {
     meeting('Retro', 1767236400),
     meeting('Gym', 1767232800, 'Personal'),
     { title: 'Holiday', start: 1767225600, allDay: true, calendar: 'Holidays' },
-    meeting('Too soon', 1767225660),
+    meeting('Too soon', 1767225630),
     meeting('Design review', 1767240030),
     meeting('Lunch', 1767240050),
     meeting('Planning', 1767240070)

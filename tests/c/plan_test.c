@@ -171,7 +171,56 @@ static void test_plan_alarm_for_cookie(void) {
   CHECK(plan_alarm_for_cookie(&plan, PLAN_REFRESH_COOKIE) == NULL);
 }
 
+static void test_must_hold(void) {
+  // One alarm at 9:59:00 UTC+0 (1767261540).
+  const int32_t times[] = {1767261540};
+  const Plan plan = plan_with_alarms(times, 1);
+
+  // 36 s before: the plan can still be replaced. From 35 s before until it
+  // rings: hold. After it rang: replace.
+  CHECK(!plan_must_hold(&plan, 0, 1767261504));
+  CHECK(plan_must_hold(&plan, 0, 1767261505));
+  CHECK(plan_must_hold(&plan, 0, 1767261540));
+  CHECK(!plan_must_hold(&plan, 0, 1767261541));
+
+  // A snooze to 10:00:00 holds the plan in the same way.
+  CHECK(!plan_must_hold(&plan, 1767261600, 1767261564));
+  CHECK(plan_must_hold(&plan, 1767261600, 1767261565));
+
+  // Nothing planned, no snooze.
+  const Plan empty = plan_with_alarms(NULL, 0);
+  CHECK(!plan_must_hold(&empty, 0, NOW));
+}
+
+static void test_repeat(void) {
+  RungLog log;
+  memset(&log, 0, sizeof(log));
+  const Alarm at_start = {.alarm_time = 1767261600, .meeting_start = 1767261600};
+  const Alarm before = {.alarm_time = 1767261540, .meeting_start = 1767261600};
+  // The meeting never rang: a late alarm at its start rings.
+  CHECK(!plan_is_repeat(&log, &at_start));
+
+  plan_rung_add(&log, 1767261600);
+  CHECK(plan_is_repeat(&log, &at_start));
+  // An alarm before the start is a new one (for example a shorter lead time).
+  CHECK(!plan_is_repeat(&log, &before));
+  // Another meeting.
+  const Alarm other = {.alarm_time = 1767262200, .meeting_start = 1767262200};
+  CHECK(!plan_is_repeat(&log, &other));
+
+  // The log keeps the newest 6: five more rings keep it, a sixth drops it.
+  for (int32_t i = 1; i <= 5; i++) {
+    plan_rung_add(&log, 1767261600 + i * 600);
+  }
+  CHECK(plan_is_repeat(&log, &at_start));
+  plan_rung_add(&log, 1767265200);
+  CHECK(!plan_is_repeat(&log, &at_start));
+  CHECK(plan_is_repeat(&log, &other));
+}
+
 int main(void) {
+  test_must_hold();
+  test_repeat();
   test_fallback_refresh_time();
   test_clear_refresh_time();
   test_plan_is_complete();
